@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RESPAWN · 게임 후 멘탈 리셋 AI</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⟲</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0a0a0d; --p1:#121217; --p2:#191920; --p3:#20202a; --line:#2a2a36; --text:#ecebf2; --muted:#8b8a9c;
+  --violet:#7c5cff; --lime:#c6ff3d; --coral:#ff5d73; --sky:#4cc9f0; --amber:#ffbe3d; --pinkish:#ff7ad9;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --cut:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Pretendard,system-ui,sans-serif;font-size:14px}
+body{background-image:linear-gradient(#ffffff05 1px,transparent 1px),linear-gradient(90deg,#ffffff05 1px,transparent 1px);background-size:32px 32px}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+.num{font-family:var(--mono)}
+.muted{color:var(--muted)}
+.wrap{max-width:1480px;margin:0 auto;padding:14px 18px 30px}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:14px;padding:6px 0 14px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900;font-size:20px;letter-spacing:3px}
+.logo i{width:34px;height:34px;display:grid;place-items:center;background:var(--lime);color:#0a0a0d;font-style:normal;font-size:20px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.logo small{display:block;font-size:10.5px;letter-spacing:.5px;color:var(--muted);font-weight:600}
+.pills{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.pill{font-size:11px;font-weight:700;padding:5px 9px;border:1px solid var(--line);color:var(--muted);background:var(--p1);display:flex;gap:6px;align-items:center}
+.pill b{width:7px;height:7px;border-radius:50%;background:#555}
+.pill.on b{background:var(--lime);box-shadow:0 0 8px var(--lime)}
+.pill.on{color:var(--text)}
+.gear{background:var(--p2);border:1px solid var(--line);color:var(--text);padding:7px 12px;font-weight:700}
+.gear:hover{border-color:var(--violet)}
+
+/* panel base */
+.hud{background:var(--p1);border:1px solid var(--line);clip-path:var(--cut);padding:14px;position:relative;min-width:0}
+.hud .ttl{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--muted);text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px}
+.hud .ttl span.k{color:var(--lime)}
+.btn{background:var(--p3);border:1px solid var(--line);color:var(--text);padding:7px 11px;font-size:12.5px;font-weight:700}
+.btn:hover{border-color:var(--violet)}
+.btn.v{background:var(--violet);border-color:var(--violet);color:#fff}
+.btn.l{background:var(--lime);border-color:var(--lime);color:#111}
+.btn.sm{padding:4px 8px;font-size:11.5px}
+.inp{background:#0c0c10;border:1px solid var(--line);color:var(--text);padding:8px 10px;font-size:13px;outline:none;min-width:0}
+.inp:focus{border-color:var(--violet)}
+
+/* POST-GAME banner */
+.postgame{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:14px;margin-bottom:14px}
+@media(max-width:980px){.postgame{grid-template-columns:1fr}}
+.result{display:flex;flex-direction:column;justify-content:center;padding:18px 20px;min-height:150px;
+  background:linear-gradient(120deg,#7c5cff33,transparent 70%),var(--p1)}
+.result.win{background:linear-gradient(120deg,#c6ff3d2e,transparent 70%),var(--p1)}
+.result.lose{background:linear-gradient(120deg,#ff5d7333,transparent 70%),var(--p1)}
+.result .big{font-size:44px;font-weight:900;font-style:italic;letter-spacing:2px;line-height:1}
+.result.win .big{color:var(--lime)} .result.lose .big{color:var(--coral)}
+.result .line{margin-top:8px;font-size:13px;color:#c9c8d6}
+.result .line b{color:var(--text)}
+.ctxwrap{display:flex;flex-direction:column;gap:10px}
+.search{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.search .inp{flex:1;min-width:170px}
+.strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.mt{flex:none;width:86px;background:var(--p2);border:1px solid var(--line);border-left:4px solid var(--muted);padding:6px 7px;font-size:11px;line-height:1.35}
+.mt.w{border-left-color:var(--lime)} .mt.l{border-left-color:var(--coral)} .mt.r{opacity:.45}
+.mt b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt .num{font-size:11.5px}
+.strip .empty{color:var(--muted);font-size:12.5px;padding:14px 4px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{background:var(--p2);border:1px solid var(--line);padding:6px 9px;font-size:12px}
+.chip b{font-family:var(--mono);margin-left:4px}
+.chip.bad{border-color:#ff5d7366;color:#ffb3bd} .chip.good{border-color:#c6ff3d55;color:#e4ffa8} .chip.ctx{border-color:#ffbe3d66;color:var(--amber)}
+
+/* ARENA */
+.arena{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr) minmax(280px,340px);gap:14px}
+@media(max-width:1200px){.arena{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .arena .mid{grid-column:1 / -1;order:3}}
+@media(max-width:760px){.arena{grid-template-columns:1fr}}
+.colx{display:flex;flex-direction:column;gap:14px;min-width:0}
+.cam{position:relative;aspect-ratio:4/3;background:#050507;border:1px solid var(--line);overflow:hidden}
+.cam video,.cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.cam .ph{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:12.5px;padding:16px}
+.cam .tag{position:absolute;top:8px;left:8px;font-family:var(--mono);font-size:10.5px;background:#000a;padding:4px 7px;color:var(--lime);z-index:2}
+.cam .tag.r{left:auto;right:8px;color:var(--amber)}
+.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+.presets button{background:var(--p2);border:1px solid var(--line);color:var(--text);font-size:18px;padding:5px 0}
+.presets button.on{border-color:var(--pinkish);background:#ff7ad91a}
+.orbrow{display:flex;gap:14px;align-items:center}
+.orb{width:112px;height:112px;border-radius:50%;flex:none;display:grid;place-items:center;position:relative;transition:background .3s}
+.orb:after{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--p1)}
+.orb span{position:relative;z-index:1;text-align:center;font-size:30px;line-height:1.05}
+.orb small{display:block;font-size:11px;font-weight:800;margin-top:3px}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:11.5px;flex:1}
+.leg div{display:flex;justify-content:space-between;gap:4px}
+.leg i{display:inline-block;width:8px;height:8px;margin-right:4px}
+.tri{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;font-size:11.5px;align-items:center;margin-top:12px}
+.dv{height:8px;background:#0c0c10;position:relative}
+.dv:after{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#ffffff55}
+.dv i{position:absolute;top:0;bottom:0;transition:all .3s}
+.bsgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:10px}
+.bsgrid div{background:#0c0c10;padding:4px 6px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+.bsgrid b{color:var(--amber);float:right}
+
+/* chat */
+.sync{display:flex;gap:12px;align-items:center}
+.sync svg{flex:none}
+.sync .st{font-weight:800;font-size:14px}
+.sync .sd{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.5}
+.feed{height:380px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;background:#0c0c10;border:1px solid var(--line);padding:10px;font-size:13.5px;line-height:1.55}
+.ln{padding:6px 9px;border-left:3px solid var(--line);background:#ffffff04;white-space:pre-wrap;word-break:break-word}
+.ln .who{font-weight:800;margin-right:4px}
+.ln .ts{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-right:6px}
+.ln .meta{display:block;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-top:2px}
+.ln.me{border-left-color:var(--sky)} .ln.me .who{color:var(--sky)}
+.ln.ai{border-left-color:var(--lime)} .ln.ai .who{color:var(--lime)}
+.ln.pro{border-left-color:var(--pinkish);background:#ff7ad90c} .ln.pro .who{color:var(--pinkish)}
+.ln.sys{border-left-color:var(--amber);color:#ffd88a;font-size:12.5px}
+.ln .act{margin-top:6px;display:flex;gap:6px;flex-wrap:wrap}
+.quick{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.quick button{background:var(--p2);border:1px solid var(--line);color:var(--text);padding:5px 9px;font-size:12px}
+.quick button.w{border-color:#ffbe3d77;color:var(--amber)}
+.composer{display:flex;gap:6px}
+.composer .inp{flex:1}
+.mic{width:42px;font-size:17px}
+.mic.rec{background:var(--coral);border-color:var(--coral);animation:pl 1s infinite}
+@keyframes pl{50%{box-shadow:0 0 0 5px #ff5d7333}}
+
+/* right col */
+.hpbox .hpbar{height:22px;background:#0c0c10;border:1px solid var(--line);position:relative;overflow:hidden}
+.hpbar i{position:absolute;left:0;top:0;bottom:0;transition:width .35s,background .35s}
+.hpbar:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),#0a0a0d calc(10% - 1px) 10%)}
+.hpbox .hpnum{font-size:26px;font-weight:900;font-family:var(--mono)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;font-size:11.5px}
+.split div{background:var(--p2);padding:6px 8px}
+.split b{display:block;font-family:var(--mono);font-size:14px}
+#mm{width:100%;aspect-ratio:1/1;display:block;background:#08080b;border:1px solid var(--line)}
+.mmlegend{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;margin-top:6px;color:var(--muted)}
+.mmlegend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.quad{margin-top:8px;font-weight:800;font-size:15px}
+.quadd{font-size:12px;color:var(--muted);line-height:1.5}
+
+/* skill bar */
+.skillzone{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;margin-top:14px}
+@media(max-width:980px){.skillzone{grid-template-columns:1fr}}
+.skills{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.sk{width:78px;text-align:center;background:none;border:none;color:var(--text);padding:0}
+.sk .slot{width:78px;height:78px;background:var(--p2);border:2px solid var(--line);display:grid;place-items:center;font-size:30px;position:relative;overflow:hidden;transition:.15s}
+.sk:hover .slot{border-color:var(--violet);transform:translateY(-2px)}
+.sk .key{position:absolute;left:4px;top:2px;font-family:var(--mono);font-size:12px;font-weight:900;color:var(--lime)}
+.sk .cd{position:absolute;inset:0;background:conic-gradient(#000c var(--cd,0%),transparent 0);display:grid;place-items:center;font-size:16px;font-weight:900;font-family:var(--mono);color:#fff}
+.sk .nm{font-size:11.5px;font-weight:700;margin-top:5px;line-height:1.25}
+.sk.rec .slot{border-color:var(--pinkish);box-shadow:0 0 16px #ff7ad966}
+.sk.rec .nm:after{content:" ★";color:var(--pinkish)}
+.effect{min-height:120px;background:#0c0c10;border:1px solid var(--line);padding:12px 14px;white-space:pre-wrap;line-height:1.6;font-size:13.5px}
+.effect:empty:before{content:"스킬(Q·W·E·R·D·F)을 누르면 효과가 여기에 표시됩니다. ★는 현재 정서에 맞는 추천 스킬이에요.";color:var(--muted)}
+
+/* graph */
+.graph{margin-top:14px}
+.gbox{position:relative;height:250px}
+.pp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.pp div{background:var(--p2);padding:7px 9px;font-size:11.5px;color:var(--muted)}
+.pp b{display:block;font-family:var(--mono);font-size:16px;color:var(--text)}
+details.console{margin-top:14px;background:#050507;border:1px solid var(--line)}
+details.console summary{padding:10px 14px;cursor:pointer;font-family:var(--mono);font-size:12.5px;color:var(--lime);list-style:none}
+details.console summary::-webkit-details-marker{display:none}
+details.console pre{margin:0;padding:0 14px 14px;white-space:pre-wrap;word-break:break-word;font-family:var(--mono);font-size:11.5px;line-height:1.6;color:#b9b8c9;max-height:360px;overflow:auto}
+pre .hl{color:var(--lime);font-weight:700} pre .hc{color:var(--amber);font-weight:700}
+footer{margin-top:18px;color:var(--muted);font-size:11.5px;line-height:1.7;text-align:center}
+
+/* drawer & modals */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(380px,100%);background:var(--p1);border-left:1px solid var(--line);z-index:40;padding:18px;transform:translateX(100%);transition:transform .25s;overflow-y:auto}
+.drawer.open{transform:none}
+.drawer h3{margin:0 0 14px}
+.drawer label{display:block;font-size:12px;color:var(--muted);margin:14px 0 5px;font-weight:700}
+.drawer .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.drawer .inp{width:100%}
+.modal{position:fixed;inset:0;background:#000c;backdrop-filter:blur(5px);display:grid;place-items:center;z-index:50;padding:16px}
+.modal.hidden{display:none}
+.mbox{max-width:560px;width:100%;background:var(--p1);border:1px solid var(--line);clip-path:var(--cut);padding:24px}
+.mbox h3{margin:0 0 4px;font-size:21px;font-style:italic;letter-spacing:1px}
+.mbox ul{line-height:1.75;color:#cfcedb;font-size:13.5px;padding-left:18px}
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mgrid label{font-size:12px;color:var(--muted)}
+.mgrid .inp{width:100%;margin-top:4px}
+.breath{display:grid;place-items:center;gap:12px;padding:12px}
+.circle{width:180px;height:180px;display:grid;place-items:center;font-size:22px;font-weight:900;border:2px solid var(--sky);background:radial-gradient(circle,#4cc9f044,transparent 70%);transition:transform 4s ease-in-out;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.lolnote{font-size:12.5px;color:#cfcedb;background:#7c5cff14;border:1px solid #7c5cff44;padding:7px 10px;line-height:1.5}
+.lolnote b{color:var(--lime)}
+.dgrid{display:grid;grid-template-columns:210px minmax(0,1fr);gap:16px}
+@media(max-width:720px){.dgrid{grid-template-columns:1fr}}
+.refview{width:100%;aspect-ratio:1/1;background:#fff;border:1px solid var(--line);display:block}
+.refs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:8px}
+.refs button{background:var(--p2);border:1px solid var(--line);color:var(--text);padding:6px 4px;font-size:11.5px}
+.refs button.on{border-color:var(--lime);color:var(--lime)}
+.pad{position:relative;width:100%;max-width:420px;aspect-ratio:1/1;background:#fff;border:2px solid var(--violet);touch-action:none;cursor:crosshair}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%}
+.dres{display:none;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;margin-top:14px;background:#0c0c10;border:1px solid var(--line);padding:12px}
+.dres canvas{width:150px;height:150px;image-rendering:pixelated;border:1px solid var(--line);background:#fff}
+.grade{font-size:44px;font-weight:900;font-style:italic;line-height:1}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--p3);border:1px solid var(--line);padding:10px 14px;font-size:13px;z-index:60;opacity:0;transition:.3s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="top">
+  <div class="logo"><i>⟲</i><div>RESPAWN<small>리그 오브 레전드 플레이어를 위한 멘탈 리셋 AI · 표정 × 말 × 전적</small></div></div>
+  <div class="pills">
+    <span class="pill" id="pVision"><b></b>VISION</span>
+    <span class="pill" id="pGem"><b></b>GEMINI</span>
+    <span class="pill" id="pRiot"><b></b>LoL 전적</span>
+    <span class="pill on" title="얼굴 영상은 브라우저 밖으로 나가지 않습니다"><b></b>ON-DEVICE</span>
+    <span class="pill num" id="pTime">00:00</span>
+  </div>
+  <button class="gear" id="openSet">⚙ 설정</button>
+</div>
+
+<!-- POST-GAME -->
+<section class="postgame">
+  <div class="hud result" id="result">
+    <div class="muted" style="font-size:11px;letter-spacing:2px;font-weight:800">LAST MATCH</div>
+    <div class="big" id="resBig">READY</div>
+    <div class="line" id="resLine">리그 오브 레전드 전적을 불러오면 마지막 판의 결과와 맥락 정서를 분석합니다.</div>
+  </div>
+  <div class="hud ctxwrap">
+    <div class="ttl"><span>League of Legends 전적 분석 · <span class="k">전적 기반 정서 평가 (Appraisal)</span></span><span id="ctxSrc">미연결</span></div>
+    <div class="lolnote">🎮 이 앱은 <b>리그 오브 레전드(League of Legends)</b> 랭크·일반 게임 전적을 분석해 "이 전적이면 어떤 기분일지"를 예측해요. LoL을 하지 않는다면 <b>예시 ID</b>나 <b>데모</b> 버튼을 눌러 보세요.</div>
+    <div class="search">
+      <input class="inp" id="riotId" placeholder="LoL Riot ID 입력 (예: 서 백#KR1)" autocomplete="off">
+      <select class="inp" id="plat" style="flex:none;width:auto">
+        <option value="kr">KR</option><option value="jp1">JP</option><option value="na1">NA</option><option value="euw1">EUW</option><option value="eun1">EUNE</option><option value="oc1">OCE</option>
+      </select>
+      <button class="btn v" id="searchBtn">전적 검색</button>
+      <button class="btn sm" id="exampleBtn" title="LoL을 하지 않는 분을 위한 예시 계정">예시 ID: 서 백#KR1</button>
+      <span class="muted" style="font-size:12px;margin:0 2px">또는</span>
+      <button class="btn sm" data-demo="tilt">데모: 연패 세션</button>
+      <button class="btn sm" data-demo="carry">데모: 캐리 세션</button>
+      <button class="btn sm" id="manualBtn">직접 입력</button>
+    </div>
+    <div class="strip" id="strip"><div class="empty">최근 전적이 여기에 표시됩니다.</div></div>
+    <div class="chips" id="ctxChips"></div>
+  </div>
+</section>
+
+<!-- ARENA -->
+<section class="arena">
+  <!-- LEFT: player cam -->
+  <div class="colx">
+    <div class="hud">
+      <div class="ttl"><span>Player Cam · <span class="k">Face Landmarker</span></span>
+        <span style="display:flex;gap:4px"><button class="btn sm" id="calibBtn">무표정 보정</button><button class="btn sm" id="camBtn">카메라</button></span></div>
+      <div class="cam">
+        <video id="video" playsinline muted></video><canvas id="ov"></canvas>
+        <div class="ph" id="ph">카메라 대기 중<br>아래 이모지로 표정을 시뮬레이션할 수 있어요.</div>
+        <span class="tag" id="tagL">VISION OFF</span><span class="tag r" id="tagR">BASELINE —</span>
+      </div>
+      <div class="presets" id="presets"></div>
+      <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px" class="muted"><span>↑ 표정 시뮬레이션 (시연용)</span><a href="#" id="simOff" style="color:var(--sky)">실시간 인식으로 복귀</a></div>
+    </div>
+    <div class="hud">
+      <div class="ttl"><span>Emotion Mix · <span class="k">6-Class</span></span><span class="num" id="confTxt">-</span></div>
+      <div class="orbrow">
+        <div class="orb" id="orb"><span id="orbE">😐<small id="orbL">평온</small></span></div>
+        <div class="leg" id="leg"></div>
+      </div>
+      <div class="tri">
+        <span>표정 V</span><div class="dv"><i id="dvF"></i></div>
+        <span>말 V</span><div class="dv"><i id="dvT"></i></div>
+        <span>전적 V</span><div class="dv"><i id="dvC"></i></div>
+        <span><b>통합 V</b></span><div class="dv"><i id="dvU"></i></div>
+      </div>
+      <div class="bsgrid" id="bsg"></div>
+    </div>
+  </div>
+
+  <!-- MID: chat -->
+  <div class="colx mid">
+    <div class="hud">
+      <div class="sync">
+        <svg width="96" height="84" viewBox="0 0 96 84" id="triSvg">
+          <line id="eFT" x1="48" y1="12" x2="12" y2="72" stroke="#444" stroke-width="3"/>
+          <line id="eFC" x1="48" y1="12" x2="84" y2="72" stroke="#444" stroke-width="3"/>
+          <line id="eTC" x1="12" y1="72" x2="84" y2="72" stroke="#444" stroke-width="3"/>
+          <circle cx="48" cy="12" r="10" fill="#4cc9f0"/><text x="48" y="16" text-anchor="middle" font-size="11">😐</text>
+          <circle cx="12" cy="72" r="10" fill="#ff7ad9"/><text x="12" y="76" text-anchor="middle" font-size="11">💬</text>
+          <circle cx="84" cy="72" r="10" fill="#ffbe3d"/><text x="84" y="76" text-anchor="middle" font-size="11">🎮</text>
+        </svg>
+        <div style="flex:1;min-width:0">
+          <div class="ttl" style="margin:0 0 4px"><span>Tri-Modal Sync · <span class="k">표정 · 말 · 전적</span></span><span id="syncBadge">대기</span></div>
+          <div class="st" id="syncT">말을 걸면 세 신호의 일치 여부를 판정합니다</div>
+          <div class="sd" id="syncD">선의 색: 초록=일치 · 주황=불일치 · 회색=데이터 없음</div>
+        </div>
+      </div>
+    </div>
+    <div class="hud" style="flex:1">
+      <div class="ttl"><span>Post-Game Chat · <span class="k" id="personaTxt">🧘 차분한 코칭형</span></span><span class="muted" style="letter-spacing:0;text-transform:none;font-weight:600">🎙 음성 · ⌨ 텍스트</span></div>
+      <div class="feed" id="feed"></div>
+      <div class="quick" id="quick"></div>
+      <div class="composer">
+        <button class="btn mic" id="micBtn" title="음성 입력">🎙</button>
+        <input class="inp" id="msg" placeholder="방금 판 어땠어요? (Enter로 전송)" autocomplete="off">
+        <button class="btn l" id="sendBtn">전송</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: mental HP + minimap -->
+  <div class="colx">
+    <div class="hud hpbox">
+      <div class="ttl"><span>Mental HP · <span class="k">100 − 통합 틸트</span></span><span class="hpnum" id="hpNum">100</span></div>
+      <div class="hpbar"><i id="hpFill" style="width:100%"></i></div>
+      <div class="split">
+        <div>표정 틸트<b id="tF">0</b></div>
+        <div>전적 틸트 위험<b id="tC">—</b></div>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.55">통합 틸트 = (1−w)·표정틸트 + w·전적위험 (w=<span id="wTxt">0.35</span>) · HP 40 이하가 6초 지속되면 AI가 먼저 말을 겁니다.</div>
+    </div>
+    <div class="hud">
+      <div class="ttl"><span>Emotion Minimap · <span class="k">Russell V–A</span></span><span class="num" id="vaTxt">V+0.00 A+0.00</span></div>
+      <canvas id="mm" width="520" height="520"></canvas>
+      <div class="mmlegend"><span><i style="background:#4cc9f0"></i>표정</span><span><i style="background:#ffbe3d"></i>전적 예측</span><span><i style="background:#ff7ad9"></i>마지막 말</span><span><i style="background:#fff"></i>통합</span></div>
+      <div class="quad" id="quad">🌿 리셋 완료</div>
+      <div class="quadd" id="quadD"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SKILLS -->
+<section class="skillzone">
+  <div class="hud">
+    <div class="ttl"><span>Reset Skills · <span class="k">단축키 Q W E R D F</span></span></div>
+    <div class="skills" id="skills"></div>
+  </div>
+  <div class="hud">
+    <div class="ttl"><span>Skill Effect</span><span id="recTxt" style="color:var(--pinkish)">추천 —</span></div>
+    <div class="effect" id="effect"></div>
+  </div>
+</section>
+
+<!-- GRAPH -->
+<section class="hud graph">
+  <div class="ttl"><span>Session Graph · <span class="k">Affective Loop</span></span><span style="display:flex;gap:6px"><button class="btn sm" id="csvBtn">CSV</button><button class="btn sm" id="resetG">초기화</button></span></div>
+  <div class="gbox"><canvas id="g"></canvas></div>
+  <div class="pp">
+    <div>개입 전 통합 V<b id="v0">-</b></div><div>최근 30초 통합 V<b id="v1">-</b></div>
+    <div>개입 전 틸트<b id="t0">-</b></div><div>최근 30초 틸트<b id="t1">-</b></div>
+  </div>
+</section>
+
+<details class="console" id="console">
+  <summary>&gt; DEV CONSOLE — 실시간 System Prompt 인젝션 (클릭해서 열기)</summary>
+  <pre id="pv"></pre>
+</details>
+
+<footer>
+  🛡 웹캠 영상은 브라우저 메모리에서만 분석되고 저장·전송되지 않습니다. Gemini에는 감정 수치, 전적 요약 수치, 입력한 텍스트만 전달되며 Riot ID는 전송하지 않습니다.<br>
+  ⚠ RESPAWN은 게임 후 감정 정리를 돕는 보조 도구이며 의학적 진단이나 전문 심리상담을 대체하지 않습니다. 힘든 마음이 계속되면 자살예방상담전화 109, 정신건강위기상담 1577-0199.<br>
+  RESPAWN isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+</footer>
+</div>
+
+<!-- settings drawer -->
+<aside class="drawer" id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h3>⚙ 설정</h3><button class="btn sm" id="closeSet">닫기</button></div>
+  <label>Gemini API Key</label>
+  <input class="inp" id="apiKey" type="password" placeholder="AIza..." autocomplete="off">
+  <div class="row" style="margin-top:6px"><label style="margin:0;display:flex;gap:5px;align-items:center;font-weight:500"><input type="checkbox" id="remember"> 이 브라우저에 저장</label></div>
+  <label>Gemini 모델</label>
+  <select class="inp" id="model">
+    <option value="gemini-2.5-flash">gemini-2.5-flash</option>
+    <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+    <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+  </select>
+  <div class="row" style="margin-top:8px"><button class="btn v" id="testKey">연결 테스트</button><button class="btn" id="gemToggle">Gemini: OFF</button></div>
+  <label>전적 중계 서버 주소 (Riot API Proxy)</label>
+  <input class="inp" id="proxy" placeholder="비우면 같은 사이트의 /api/riot 사용">
+  <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.5">Vercel에 배포했다면 비워두세요. 로컬 파일로 열 때만 https://내프로젝트.vercel.app/api/riot 처럼 입력합니다.</div>
+  <label>전적 맥락 가중치 w (<span id="wLbl">0.35</span>)</label>
+  <input type="range" id="wSlider" min="0" max="0.6" step="0.05" value="0.35" style="width:100%">
+  <label>음성 응답 (TTS)</label>
+  <button class="btn" id="ttsToggle">🔊 OFF</button>
+</aside>
+
+<!-- consent -->
+<div class="modal" id="consent">
+  <div class="mbox">
+    <div class="muted" style="letter-spacing:3px;font-size:11px;font-weight:800">LOADING…</div>
+    <h3>RESPAWN 시작 전 확인</h3>
+    <ul>
+      <li>웹캠 영상은 <b>브라우저 안(On-Device)</b>에서만 분석되며 서버로 전송·저장되지 않습니다.</li>
+      <li>AI(Gemini)에는 얼굴 이미지가 아닌 <b>감정 수치</b>, <b>전적 요약 수치</b>, 입력한 텍스트만 전송됩니다.</li>
+      <li><b>리그 오브 레전드(League of Legends)</b> 전적은 Riot 공식 API로 조회하며, 해당 계정의 기록 요약만 사용합니다.</li>
+      <li>음성 입력은 브라우저 음성 인식을 사용합니다 (Chrome은 Google 서버에서 처리할 수 있음).</li>
+      <li>본 서비스는 정서 보조 도구이며 <b>전문 의료·심리상담을 대체할 수 없습니다.</b></li>
+    </ul>
+    <label style="display:flex;gap:6px;align-items:center;margin:8px 0 16px;cursor:pointer"><input type="checkbox" id="agree"> 이해했으며 웹캠 사용에 동의합니다.</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn l" id="startCam" disabled>▶ 웹캠으로 시작</button><button class="btn" id="startSim">카메라 없이 시작</button></div>
+  </div>
+</div>
+
+<!-- manual input -->
+<div class="modal hidden" id="manual">
+  <div class="mbox">
+    <h3>최근 경기 직접 입력</h3>
+    <div class="muted" style="font-size:12.5px;margin-bottom:12px">Riot API 없이도 전적 맥락 분석을 할 수 있어요.</div>
+    <div class="mgrid">
+      <label>마지막 판 결과<select class="inp" id="mWin"><option value="0">패배</option><option value="1">승리</option></select></label>
+      <label>챔피언<input class="inp" id="mChamp" placeholder="예) Yasuo"></label>
+      <label>킬<input class="inp" id="mK" type="number" min="0" value="2"></label>
+      <label>데스<input class="inp" id="mD" type="number" min="0" value="9"></label>
+      <label>어시스트<input class="inp" id="mA" type="number" min="0" value="3"></label>
+      <label>게임 시간(분)<input class="inp" id="mDur" type="number" min="1" value="28"></label>
+      <label>현재 연패/연승 (마지막 판 포함)<input class="inp" id="mStreak" type="number" min="1" value="3"></label>
+      <label>오늘 플레이한 판 수<input class="inp" id="mToday" type="number" min="1" value="5"></label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px"><button class="btn v" id="mGo">분석하기</button><button class="btn" id="mCancel">취소</button></div>
+  </div>
+</div>
+
+<!-- breathing -->
+<div class="modal hidden" id="breathM">
+  <div class="mbox" style="text-align:center">
+    <h3>Q · 쿨다운 호흡 (4-4-4-4)</h3>
+    <div class="muted" style="font-size:12.5px">박스 호흡으로 각성(Arousal)을 낮춥니다 · 3세트 약 48초</div>
+    <div class="breath"><div class="circle" id="circle">준비</div><div class="num muted" id="bInfo">SET 1/3</div></div>
+    <button class="btn" id="bStop">그만하기</button>
+  </div>
+</div>
+
+<!-- drawing minigame -->
+<div class="modal hidden" id="drawM">
+  <div class="mbox" style="max-width:900px;max-height:94vh;overflow-y:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h3>F · 드로잉 리셋</h3><span class="num muted" id="dTime">00:00</span></div>
+    <div class="muted" style="font-size:12.5px;margin:2px 0 12px;line-height:1.55">기준 그림을 따라 그리면 윤곽 유사도를 채점해요. 목적은 잘 그리기가 아니라 <b style="color:var(--text)">손을 움직이며 주의를 전환하는 것</b>이에요. 점수는 관대하게 보정됩니다.</div>
+    <div class="dgrid">
+      <div>
+        <div class="muted" style="font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:6px">기준 그림</div>
+        <canvas id="refView" class="refview" width="360" height="360"></canvas>
+        <div class="refs" id="refs"></div>
+        <label class="btn sm" style="display:block;text-align:center;margin-top:6px;cursor:pointer">📁 내 이미지 업로드<input type="file" id="refUp" accept="image/*" hidden></label>
+        <div class="muted" style="font-size:10.5px;margin-top:6px;line-height:1.5">업로드한 이미지는 브라우저 안에서만 쓰이고 저장·전송되지 않아요. 직접 그린 그림이나 사용 권한이 있는 이미지를 써 주세요.</div>
+      </div>
+      <div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="btn sm l" id="mTrace">트레이싱</button><button class="btn sm" id="mFree">보고 그리기 (난이도↑)</button>
+          <span style="flex:1"></span><button class="btn sm" id="dUndo">↶ 되돌리기</button><button class="btn sm" id="dClear">전체 지우기</button>
+        </div>
+        <div class="pad" id="padBox"><canvas id="ghost" width="360" height="360"></canvas><canvas id="pad" width="360" height="360"></canvas></div>
+      </div>
+    </div>
+    <div class="dres" id="dRes"><canvas id="dOv" width="128" height="128"></canvas><div id="dResTxt"></div></div>
+    <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn v" id="dSubmit">제출하고 채점</button><button class="btn" id="dAgain">다시 그리기</button><button class="btn" id="dClose">닫기</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver, DrawingUtils } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+/* ───────── 1. 정서 모델 ───────── */
+const EMO = {
+  happy:   { ko:'기쁨',      e:'😄', v: 0.80, a: 0.45, c:'#c6ff3d' },
+  sad:     { ko:'슬픔·현타', e:'😢', v:-0.70, a:-0.45, c:'#5b7cff' },
+  surprise:{ ko:'놀람',      e:'😮', v: 0.15, a: 0.80, c:'#4cc9f0' },
+  anger:   { ko:'분노·틸트', e:'😡', v:-0.75, a: 0.70, c:'#ff5d73' },
+  fear:    { ko:'불안·긴장', e:'😰', v:-0.55, a: 0.55, c:'#b07bff' },
+  neutral: { ko:'평온',      e:'😐', v: 0.05, a:-0.20, c:'#8b8a9c' },
+};
+const KEYS = Object.keys(EMO);
+const QUAD = {
+  q1:{ n:'🔥 캐리 모드', d:'긍정·고각성 — 승리 직후의 흥분. 좋은 기억으로 남기고 과몰입은 피하기.', tool:'diary' },
+  q2:{ n:'💢 틸트', d:'부정·고각성 — 분노·긴장. "한판 더"가 가장 위험한 상태.', tool:'breathing' },
+  q3:{ n:'🫠 현타', d:'부정·저각성 — 연패 후 무기력·자책. 판단보다 회복이 먼저.', tool:'playlist' },
+  q4:{ n:'🌿 리셋 완료', d:'긍정·저각성 — 차분히 정리된 상태. 오늘 플레이를 돌아보기 좋아요.', tool:'diary' },
+};
+const PERSONA = {
+  deep:    { n:'🪞 심층 공감형', rule:'신호들이 서로 엇갈린다. 사용자의 말을 부정하거나 단정하지 말고, 관찰한 표정·전적 신호를 조심스럽게 언급해 진짜 기분을 말할 공간을 열어라. 질문은 하나만.' },
+  cooldown:{ n:'🧊 쿨다운 코치형', rule:'분노·긴장으로 각성이 높다. 짧고 단호하지만 따뜻하게. 감정을 인정한 뒤 각성을 낮추는 행동(호흡, 자리에서 일어나기, 물 마시기) 하나를 제안하라. "한판 더"는 권하지 마라.' },
+  support: { n:'🤝 위로 서포터형', rule:'무기력·자책 상태다. 속도를 늦추고 부드럽게. 패배를 실력 전체로 일반화하지 않도록 돕고, 작게 잘한 점을 찾아 인정하라.' },
+  hype:    { n:'⚡ 하이텐션 팀원형', rule:'긍정·고각성 상태다. 팀원처럼 함께 기뻐하되 과몰입하지 않도록 마무리 루틴(스트레칭, 오늘 판 리플레이 일기)을 가볍게 연결하라.' },
+  calm:    { n:'🧘 차분한 코칭형', rule:'안정된 상태다. 차분한 코치처럼 배운 점과 다음 목표를 함께 정리하라.' },
+};
+const TOOLS = {
+  breathing:{ key:'Q', i:'🫁', n:'쿨다운 호흡' },
+  tiltcheck:{ key:'W', i:'🎲', n:'한판 더 체크' },
+  playlist: { key:'E', i:'🎧', n:'ISO 플레이리스트' },
+  diary:    { key:'R', i:'📓', n:'리플레이 일기' },
+  stretch:  { key:'D', i:'🙆', n:'손목·눈 리셋' },
+  drawing:  { key:'F', i:'🎨', n:'드로잉 리셋' },
+};
+const QUEUE = { 420:'솔로랭크', 440:'자유랭크', 450:'칼바람', 400:'일반', 430:'일반', 490:'빠른 대전', 1700:'아레나', 900:'URF' };
+
+/* ───────── 2. 상태 ───────── */
+const S = {
+  probs:Object.fromEntries(KEYS.map(k=>[k,k==='neutral'?1:0])),
+  v:0, a:0, emotion:'neutral', conf:0, faceTilt:0, tilt:0, uV:0, uA:0,
+  blend:{}, baseline:null, calibrating:false, calibBuf:[], sim:null, camOn:false, fps:0,
+  ctx:null, w:0.35, lastText:null, lastTri:null, persona:'calm',
+  trail:[], samples:[], events:[], firstIdx:null, history:[],
+  apiKey:'', model:'gemini-2.5-flash', useGem:false, tts:false, proxy:'',
+  hpStreak:0, slumpStreak:0, lastPro:0, startT:Date.now(), busy:false, cd:{},
+};
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const fmt=(x,d=2)=>(x>=0?'+':'')+Number(x).toFixed(d);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const store={ get(k){try{return localStorage.getItem(k)||sessionStorage.getItem(k)}catch(e){return null}},
+  set(k,v,p){try{(p?localStorage:sessionStorage).setItem(k,v); if(!p) localStorage.removeItem(k);}catch(e){}} };
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2300)}
+const clock=()=>{const t=Math.round((Date.now()-S.startT)/1000);return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`};
+
+/* ───────── 3. 표정 → 감정 ───────── */
+function scoresFromBlend(b, base){
+  const g=n=>Math.max(0,(b[n]||0)-(base?.[n]||0)), av=(x,y)=>(g(x)+g(y))/2;
+  const smile=av('mouthSmileLeft','mouthSmileRight'), frown=av('mouthFrownLeft','mouthFrownRight'),
+    browDown=av('browDownLeft','browDownRight'), browIn=g('browInnerUp'), browOut=av('browOuterUpLeft','browOuterUpRight'),
+    eyeWide=av('eyeWideLeft','eyeWideRight'), jaw=g('jawOpen'), sneer=av('noseSneerLeft','noseSneerRight'),
+    press=av('mouthPressLeft','mouthPressRight'), stretch=av('mouthStretchLeft','mouthStretchRight'),
+    squint=av('eyeSquintLeft','eyeSquintRight'), cheek=av('cheekSquintLeft','cheekSquintRight');
+  return {
+    happy:1.2*smile+0.3*cheek,
+    sad:1.0*frown+0.6*browIn+0.2*press-0.5*smile,
+    surprise:0.7*eyeWide+0.6*jaw+0.5*browOut-0.3*browDown,
+    anger:1.0*browDown+0.6*sneer+0.3*press+0.2*squint-0.4*smile,
+    fear:0.5*eyeWide+0.5*browIn+0.7*stretch-0.3*smile,
+    neutral:0.12,
+  };
+}
+function softmax(sc,tau=0.1){const m=Math.max(...Object.values(sc));const ex={};let s=0;for(const k of KEYS){ex[k]=Math.exp((sc[k]-m)/tau);s+=ex[k]}for(const k of KEYS)ex[k]/=s;return ex}
+function simTarget(key){const p=Object.fromEntries(KEYS.map(k=>[k,0.03+(Math.random()-.5)*0.03]));p[key]=0.85;const s=Object.values(p).reduce((a,b)=>a+b,0);for(const k of KEYS)p[k]=Math.max(0,p[k]/s);return p}
+function updateAffect(target,alpha=0.25){
+  for(const k of KEYS) S.probs[k]=S.probs[k]*(1-alpha)+target[k]*alpha;
+  let v=0,a=0; for(const k of KEYS){v+=S.probs[k]*EMO[k].v;a+=S.probs[k]*EMO[k].a}
+  S.v=clamp(S.v*0.7+v*0.3,-1,1); S.a=clamp(S.a*0.7+a*0.3,-1,1);
+  const top=KEYS.reduce((x,y)=>S.probs[x]>S.probs[y]?x:y); S.emotion=top; S.conf=S.probs[top];
+  S.faceTilt=Math.round(100*clamp(0.5*Math.max(0,-S.v)+0.3*Math.max(0,S.a)+0.4*S.probs.anger,0,1));
+  fuse();
+}
+/* 멀티모달 융합: 표정(관찰) + 전적(맥락 평가) */
+function fuse(){
+  const w=S.ctx?S.w:0;
+  S.uV=clamp((1-w)*S.v+w*(S.ctx?.cV??0),-1,1);
+  S.uA=clamp((1-w)*S.a+w*(S.ctx?.cA??0),-1,1);
+  S.tilt=Math.round((1-w)*S.faceTilt+w*(S.ctx?.risk??0));
+}
+const quadKey=(v=S.uV,a=S.uA)=>v>=0?(a>=0?'q1':'q4'):(a>=0?'q2':'q3');
+
+/* ───────── 4. 전적 → 맥락 정서 (Appraisal) ───────── */
+const kdaOf=m=>(m.k+m.a)/Math.max(1,m.d);
+function computeCtx(matches, source, riotId){
+  const valid=matches.filter(m=>!m.remake).sort((a,b)=>b.end-a.end);
+  if(!valid.length) return null;
+  const last=valid[0];
+  let lossStreak=0; for(const m of valid){ if(!m.win) lossStreak++; else break; }
+  let winStreak=0;  for(const m of valid){ if(m.win) winStreak++; else break; }
+  const l5=valid.slice(0,5), wr5=l5.filter(m=>m.win).length/l5.length;
+  const others=valid.slice(1); const avgKda=others.length?others.reduce((s,m)=>s+kdaOf(m),0)/others.length:kdaOf(last);
+  const perf=clamp((kdaOf(last)-avgKda)/Math.max(1,avgKda),-1,1);      // 평소 대비 마지막 판 퍼포먼스
+  const today=valid.filter(m=>Date.now()-m.end<5*3600e3).length;          // 최근 5시간 내 판 수 (피로도)
+  const sinceMin=Math.round((Date.now()-last.end)/60000);
+  // 평가 이론: 목표 달성(승패) · 자기 기여(퍼포먼스) · 반복 좌절(연패) · 피로
+  const cV=clamp((last.win?0.45:-0.45)+0.25*perf-0.1*Math.max(0,lossStreak-1)+0.08*Math.max(0,winStreak-1)+0.3*(wr5-0.5),-1,1);
+  const cA=clamp(0.15+(last.d>=8?0.2:0)+(lossStreak>=2?0.15:0)+(last.dur>=1800?0.1:0)+(last.surrender&&!last.win?0.1:0)+(last.win&&last.k>=10?0.15:0)-0.08*Math.max(0,today-3),-1,1);
+  const risk=Math.round(100*clamp(0.14*lossStreak+0.2*Math.max(0,-perf)+(last.win?0:0.15)+(last.d>=8?0.12:0)+0.05*Math.max(0,today-3)+(wr5<=0.2?0.1:0),0,1));
+  const label=QUAD[quadKey(cV,cA)].n;
+  return { source, riotId, matches:valid, last, lossStreak, winStreak, wr5, avgKda, perf, today, sinceMin, cV, cA, risk, label };
+}
+function ctxSummary(c){
+  if(!c) return '전적 데이터 없음';
+  const L=c.last;
+  return `마지막 판 ${L.win?'승리':'패배'} · ${L.champ} ${L.k}/${L.d}/${L.a} (KDA ${kdaOf(L).toFixed(2)}, 평소 ${c.avgKda.toFixed(2)} 대비 ${fmt(c.perf*100,0)}%) · ${Math.round(L.dur/60)}분${L.surrender&&!L.win?' 항복':''} · ${c.sinceMin}분 전 종료
+현재 ${c.lossStreak?c.lossStreak+'연패':c.winStreak+'연승'} · 최근 5판 승률 ${Math.round(c.wr5*100)}% · 최근 5시간 ${c.today}판`;
+}
+function renderCtx(){
+  const c=S.ctx, r=$('result');
+  if(!c){ return; }
+  const L=c.last;
+  r.className='hud result '+(L.win?'win':'lose');
+  $('resBig').textContent=L.win?'VICTORY':'DEFEAT';
+  $('resLine').innerHTML=`<b>${esc(L.champ)}</b> · <span class="num">${L.k}/${L.d}/${L.a}</span> · ${QUEUE[L.queue]||'일반'} · ${Math.round(L.dur/60)}분 · ${c.sinceMin<120?c.sinceMin+'분 전':Math.round(c.sinceMin/60)+'시간 전'}<br>맥락 예측 정서 <b style="color:var(--amber)">${c.label}</b>`;
+  $('strip').innerHTML=c.matches.slice(0,10).map(m=>`<div class="mt ${m.remake?'r':m.win?'w':'l'}"><span style="color:${m.win?'var(--lime)':'var(--coral)'};font-weight:800">${m.win?'승':'패'}</span> <span class="muted">${QUEUE[m.queue]||''}</span><b>${esc(m.champ)}</b><span class="num">${m.k}/${m.d}/${m.a}</span></div>`).join('');
+  const chips=[
+    c.lossStreak?[`🔻 ${c.lossStreak}연패`,c.lossStreak>=2?'bad':'']:[`🔺 ${c.winStreak}연승`,'good'],
+    [`최근 5판 승률<b>${Math.round(c.wr5*100)}%</b>`, c.wr5<=0.4?'bad':c.wr5>=0.6?'good':''],
+    [`마지막 판 퍼포먼스<b>${fmt(c.perf*100,0)}%</b>`, c.perf<-0.2?'bad':c.perf>0.2?'good':''],
+    [`5시간 내<b>${c.today}판</b>`, c.today>=6?'bad':''],
+    [`맥락 V<b>${fmt(c.cV)}</b> A<b>${fmt(c.cA)}</b>`,'ctx'],
+    [`전적 틸트 위험<b>${c.risk}</b>`, c.risk>=60?'bad':'ctx'],
+  ];
+  $('ctxChips').innerHTML=chips.map(([t,k])=>`<span class="chip ${k}">${t}</span>`).join('');
+  $('ctxSrc').textContent={riot:'Riot API 실데이터 · '+(c.riotId||''),demo:'데모 데이터',manual:'직접 입력'}[c.source];
+  $('pRiot').classList.add('on');
+}
+function setCtx(c){
+  S.ctx=c; fuse(); renderCtx(); logEvent('전적 로드');
+  if(!c) return;
+  const L=c.last;
+  if(c.lossStreak>=3||c.risk>=60) proactive('ctx', `[SYSTEM EVENT] 방금 전적을 불러왔다. ${ctxSummary(c)}. 사용자가 아직 말하지 않았다. 전적을 근거로 먼저 말을 걸어라. 비난 없이, 연패를 실력 문제로 단정하지 말고.`,
+    `오늘 ${c.lossStreak}연패 중이시네요. 마지막 판 ${L.champ} ${L.k}/${L.d}/${L.a}… 이 정도면 누구라도 멘탈 흔들려요. 다음 큐 돌리기 전에 저랑 1분만 정리하고 갈까요?`, 'cooldown','tiltcheck');
+  else if(!L.win) proactive('ctx', `[SYSTEM EVENT] 방금 전적을 불러왔다. ${ctxSummary(c)}. 먼저 말을 걸어라.`,
+    `방금 ${L.champ}로 아쉽게 졌네요. ${Math.round(L.dur/60)}분 동안 고생 많았어요. 지금 기분은 어때요?`, 'support','breathing');
+  else proactive('ctx', `[SYSTEM EVENT] 방금 전적을 불러왔다. ${ctxSummary(c)}. 먼저 축하하며 말을 걸어라.`,
+    `${L.champ} ${L.k}/${L.d}/${L.a} 승리! ${c.winStreak>=2?c.winStreak+'연승 중이네요. ':''}이 기분 잊기 전에 오늘 판을 리플레이 일기로 남겨볼까요?`, 'hype','diary');
+}
+// 데모 데이터
+function demo(kind){
+  const now=Date.now(), mk=(i,win,champ,k,d,a,dur,minsAgo,extra={})=>({id:'DEMO_'+i,win,champ,k,d,a,cs:150,dur:dur*60,end:now-minsAgo*60000,queue:420,pos:'',kp:.4,dmg:15000,remake:false,surrender:!win&&dur<26,...extra});
+  if(kind==='tilt') return [mk(1,false,'Yasuo',2,11,3,24,4),mk(2,false,'Yone',4,8,5,31,40),mk(3,false,'Riven',5,7,2,27,78),mk(4,false,'Irelia',3,6,6,22,112),mk(5,true,'Yasuo',9,4,7,33,150),mk(6,true,'Sylas',7,3,9,29,190),mk(7,false,'Ahri',6,5,8,30,1500),mk(8,true,'Ahri',8,2,10,26,1540),mk(9,true,'Yasuo',11,5,4,35,1580),mk(10,false,'Zed',4,6,3,25,1620)];
+  return [mk(1,true,'Jinx',14,2,9,32,3),mk(2,true,'Kai\'Sa',9,3,11,28,38),mk(3,false,'Jinx',5,6,7,34,75),mk(4,true,'Ezreal',8,4,12,30,110),mk(5,true,'Jinx',6,3,15,27,1450),mk(6,false,'Caitlyn',3,7,5,29,1490),mk(7,true,'Kai\'Sa',10,5,8,31,1530),mk(8,false,'Ezreal',4,5,6,26,1570)];
+}
+async function searchRiot(){
+  const raw=$('riotId').value.trim(); const idx=raw.lastIndexOf('#');
+  if(idx<1){ toast('Riot ID를 닉네임#태그 형식으로 입력하세요'); return; }
+  const name=raw.slice(0,idx).trim(), tag=raw.slice(idx+1).trim();
+  const base=S.proxy||'/api/riot';
+  if(!S.proxy && location.protocol==='file:'){ fallbackCtx('로컬 파일로 열면 중계 서버를 찾을 수 없어요. 설정에서 중계 서버 주소를 입력하거나 Vercel에 배포하세요.'); return; }
+  $('searchBtn').textContent='검색 중…'; $('searchBtn').disabled=true;
+  try{
+    const u=`${base}?name=${encodeURIComponent(name)}&tag=${encodeURIComponent(tag)}&platform=${$('plat').value}&count=10`;
+    const r=await fetch(u); const d=await r.json().catch(()=>({error:'중계 서버 응답을 읽을 수 없어요'}));
+    if(!r.ok||d.error) throw new Error(d.error||('HTTP '+r.status));
+    const c=computeCtx(d.matches,'riot',d.riotId);
+    if(!c) throw new Error('최근 유효 경기가 없어요');
+    setCtx(c); toast('✅ '+d.riotId+' 전적 '+d.matches.length+'판 분석 완료');
+  }catch(e){ fallbackCtx(e.message); }
+  finally{ $('searchBtn').textContent='전적 검색'; $('searchBtn').disabled=false; }
+}
+function fallbackCtx(msg){
+  addLine('sys',`⚠ 전적 조회 실패: ${msg}\n→ "데모" 또는 "직접 입력"으로 전적 맥락 분석을 계속할 수 있어요.`);
+  toast('전적 조회 실패 → 데모/직접 입력 사용 가능');
+}
+
+/* ───────── 5. 텍스트 정서 (로컬 사전) ───────── */
+const LEX=[
+  ['안 괜찮',-0.6,0.2],['안괜찮',-0.6,0.2],['괜찮지 않',-0.6,0.2],['안 좋',-0.5,0.1],['안좋',-0.5,0.1],['재미없',-0.5,-0.2],
+  ['연패',-0.8,0.3],['패배',-0.6,0.2],['졌',-0.5,0.2],['트롤',-0.6,0.6],['던졌',-0.5,0.5],['던짐',-0.5,0.5],['빡',-0.7,0.8],['짜증',-0.6,0.6],
+  ['화나',-0.7,0.7],['화난',-0.7,0.7],['열받',-0.7,0.8],['억울',-0.6,0.5],['노답',-0.5,0.4],['최악',-0.7,0.4],['망했',-0.6,0.3],['망함',-0.6,0.3],
+  ['ㅅㅂ',-0.7,0.9],['시발',-0.7,0.9],['우울',-0.7,-0.4],['현타',-0.6,-0.5],['지쳐',-0.5,-0.6],['지친',-0.5,-0.6],['피곤',-0.3,-0.6],
+  ['힘들',-0.6,-0.2],['접을',-0.5,-0.2],['접어',-0.5,-0.2],['슬프',-0.7,-0.3],['눈물',-0.6,-0.1],['불안',-0.5,0.6],['긴장',-0.4,0.6],
+  ['무서',-0.6,0.6],['싫',-0.5,0.3],['자괴',-0.7,-0.3],['못하',-0.4,-0.1],['정글 차이',-0.5,0.5],['ㅠ',-0.4,-0.2],['ㅜ',-0.4,-0.2],
+  ['완전 괜찮',0.6,0.0],['괜찮',0.4,-0.1],['이겼',0.7,0.5],['승리',0.7,0.5],['캐리',0.7,0.6],['연승',0.8,0.6],['행복',0.8,0.3],
+  ['재밌',0.7,0.5],['재미있',0.7,0.5],['신나',0.8,0.7],['최고',0.8,0.5],['기뻐',0.8,0.5],['좋아',0.6,0.3],['좋',0.5,0.2],
+  ['나이스',0.6,0.5],['편안',0.6,-0.5],['멀쩡',0.4,-0.1],['아무렇지',0.3,-0.2],['ㅋㅋ',0.3,0.3],['하하',0.4,0.3],
+].sort((x,y)=>y[0].length-x[0].length);
+function analyzeText(text){
+  let s=text,n=0,v=0,a=0; const hits=[];
+  for(const [w,wv,wa] of LEX){ while(s.includes(w)){ s=s.replace(w,' '); n++; v+=wv; a+=wa; hits.push(w);} }
+  const ex=(text.match(/!/g)||[]).length;
+  const claimOk=/(괜찮|아무렇지|멀쩡|상관없|신경\s?안\s?써)/.test(text)&&!/(안\s?괜찮|괜찮지\s?않)/.test(text);
+  if(!n) return { v:0, a:clamp(Math.min(ex,3)*0.15,-1,1), matched:0, hits, claimOk };
+  return { v:clamp(v/n,-1,1), a:clamp(a/n+Math.min(ex,3)*0.1,-1,1), matched:n, hits, claimOk };
+}
+/* 3자 일치 판정: 표정(F) · 말(T) · 전적(C) */
+function triSync(t){
+  const fv=S.v, c=S.ctx, res={ FT:null, FC:null, TC:null, types:[] };
+  if(t && t.matched){
+    if((t.v>=0.2||(t.claimOk&&t.v>=0)) && fv<=-0.15 && (Math.abs(fv-t.v)>=0.5||t.claimOk)){ res.FT=false; res.types.push('표정↔말: 말은 "괜찮다", 표정은 부정 (마스킹)'); }
+    else if(t.v<=-0.2 && fv>=0.25 && Math.abs(fv-t.v)>=0.5){ res.FT=false; res.types.push('표정↔말: 말은 부정, 표정은 웃음 (자조·반어)'); }
+    else res.FT=true;
+  }
+  if(c){
+    if(c.cV<=-0.35 && fv>=0.3){ res.FC=false; res.types.push('표정↔전적: 연패·패배 맥락인데 표정은 밝음 (해탈/억제 가능)'); }
+    else if(c.cV>=0.35 && fv<=-0.3){ res.FC=false; res.types.push('표정↔전적: 이겼는데 표정은 어두움 (경기 중 갈등 가능)'); }
+    else res.FC=true;
+  }
+  if(c && t && t.matched){
+    if(c.cV<=-0.35 && (t.claimOk||t.v>=0.3)){ res.TC=false; res.types.push('말↔전적: 힘든 전적인데 괜찮다고 말함'); }
+    else if(c.cV>=0.35 && t.v<=-0.4){ res.TC=false; res.types.push('말↔전적: 이겼는데 부정적으로 말함'); }
+    else res.TC=true;
+  }
+  res.inc = res.FT===false || res.TC===false;     // 발화 관련 불일치 → 심층 공감
+  res.any = res.inc || res.FC===false;
+  return res;
+}
+function renderTri(r){
+  const col=x=>x===null?'#444':x?'#c6ff3d':'#ffbe3d';
+  $('eFT').setAttribute('stroke',col(r.FT)); $('eFC').setAttribute('stroke',col(r.FC)); $('eTC').setAttribute('stroke',col(r.TC));
+  ['eFT','eFC','eTC'].forEach(id=>$(id).setAttribute('stroke-dasharray', (id==='eFT'?r.FT:id==='eFC'?r.FC:r.TC)===false?'5 4':''));
+  if(r.types.length){ $('syncT').textContent='⚠ 신호 불일치 감지'; $('syncT').style.color='var(--amber)'; $('syncD').textContent=r.types.join(' / '); $('syncBadge').textContent=r.inc?'심층 공감 모드':'관찰 중'; }
+  else { const known=[r.FT,r.FC,r.TC].filter(x=>x!==null).length;
+    $('syncT').textContent=known?'✓ 세 신호가 같은 방향이에요':'신호 대기 중'; $('syncT').style.color=known?'var(--lime)':''; $('syncD').textContent=known?`판정 가능한 연결 ${known}/3 모두 일치`:'말을 걸거나 전적을 불러오면 판정합니다'; $('syncBadge').textContent=known?'동기화':'대기'; }
+}
+function choosePersona(r){
+  if(r?.inc) return 'deep';
+  if(S.tilt>=60||(S.uV<-0.15&&S.uA>0.15)) return 'cooldown';
+  if(S.uV<-0.15) return 'support';
+  if(S.uV>=0.15&&S.uA>0.2) return 'hype';
+  return 'calm';
+}
+const trend30=()=>{const n=S.samples.length;if(n<4)return 0;return S.samples[n-1].uv-S.samples[n-Math.min(30,n)].uv};
+
+/* ───────── 6. 동적 System Prompt ───────── */
+function buildPrompt(t, r, pk){
+  const c=S.ctx, p=PERSONA[pk];
+  return `[ROLE]
+너는 'RESPAWN'의 게이머 멘탈 케어 AI다. 사용자는 방금 리그 오브 레전드 경기를 마친 플레이어다.
+전문 상담사가 아니며 진단·치료를 하지 않는다.
+
+[FACE — 온디바이스 표정 분석 · 얼굴 이미지는 받지 않음]
+- faceEmotion: ${EMO[S.emotion].ko} (신뢰도 ${(S.conf*100).toFixed(0)}%)
+- faceValence: ${fmt(S.v)} / faceArousal: ${fmt(S.a)}
+- faceTilt: ${S.faceTilt}/100
+
+[GAME CONTEXT — 전적 기반 맥락 평가 · Riot ID는 받지 않음]
+- matchSummary: ${c?ctxSummary(c).replace(/\n/g,' | '):'없음'}
+- contextValence: ${c?fmt(c.cV):'n/a'} / contextArousal: ${c?fmt(c.cA):'n/a'}
+- contextTiltRisk: ${c?c.risk+'/100':'n/a'}
+
+[FUSED STATE] (w=${S.ctx?S.w:0})
+- valence: ${fmt(S.uV)} / arousal: ${fmt(S.uA)} / quadrant: ${QUAD[quadKey()].n}
+- tiltIndex: ${S.tilt}/100${S.tilt>=60?' ⚠ 틸트 경보':''} / mentalHP: ${100-S.tilt}
+- trend30s: ${fmt(trend30())}
+
+[UTTERANCE]
+- textValence(로컬 사전): ${t?fmt(t.v):'n/a'} / claimsOkay: ${t?t.claimOk:'n/a'}
+- isIncongruent: ${r?r.inc:false}
+- syncDetail: ${r&&r.types.length?r.types.join(' / '):'일치 또는 판단 보류'}
+
+[PERSONA] ${p.n}
+${p.rule}
+
+[RULES]
+1. 2~4문장의 친근한 존댓말. 게임 용어(틸트, 한판 더, 캐리, 트롤, 서렌)를 자연스럽게.
+2. isIncongruent=true면 사용자의 말을 부정하지 말고 표정·전적 신호를 조심스럽게 언급해 진짜 마음을 말할 기회를 준다.
+3. tiltIndex ≥ 60 또는 3연패 이상이면 "한판 더"를 권하지 말고 휴식·호흡을 먼저 제안한다.
+4. 전적은 근거로만 쓰고 실력을 평가하거나 비난하지 않는다. 팀원 비난에 동조하지 않는다.
+5. 자해·극단적 표현이 있으면 공감 후 자살예방상담전화 109를 안내한다.
+6. 수치를 그대로 읊지 말고 자연스러운 말로 녹여라.
+
+[OUTPUT] JSON: reply, textEmotion(기쁨|슬픔|놀람|분노|불안|평온), textValence(-1~1), textArousal(-1~1), suggestedTool(breathing|tiltcheck|playlist|diary|stretch|drawing|none)`;
+}
+function renderPrompt(){
+  $('pv').innerHTML=esc(buildPrompt(S.lastText,S.lastTri,S.persona))
+    .replace(/(faceEmotion|faceValence|faceTilt|valence|tiltIndex|isIncongruent|syncDetail): ([^\n]*)/g,'$1: <span class="hl">$2</span>')
+    .replace(/(matchSummary|contextValence|contextTiltRisk): ([^\n]*)/g,'$1: <span class="hc">$2</span>');
+}
+
+/* ───────── 7. Gemini ───────── */
+const SCHEMA={type:'OBJECT',properties:{reply:{type:'STRING'},textEmotion:{type:'STRING'},textValence:{type:'NUMBER'},textArousal:{type:'NUMBER'},
+  suggestedTool:{type:'STRING',enum:['breathing','tiltcheck','playlist','diary','stretch','drawing','none']}},required:['reply','textEmotion','textValence','textArousal','suggestedTool']};
+async function gemini({system,contents,json=false}){
+  const body={contents,generationConfig:{temperature:0.85}};
+  if(system) body.systemInstruction={parts:[{text:system}]};
+  if(json){ body.generationConfig.responseMimeType='application/json'; body.generationConfig.responseSchema=SCHEMA; }
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':S.apiKey},body:JSON.stringify(body)});
+  if(!r.ok){ throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0,160)}`); }
+  const d=await r.json(); return (d.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+}
+const canGem=()=>S.useGem&&S.apiKey;
+
+/* ───────── 8. 채팅 ───────── */
+const feed=$('feed');
+function addLine(kind,text,o={}){
+  const d=document.createElement('div'); d.className='ln '+kind+(o.pro?' pro':'');
+  const ts=document.createElement('span'); ts.className='ts'; ts.textContent=clock(); d.appendChild(ts);
+  if(kind!=='sys'){ const w=document.createElement('span'); w.className='who'; w.textContent=kind==='me'?'나:':`RESPAWN${o.pk?' ('+PERSONA[o.pk].n+')':''}${o.pro?' 📡':''}:`; d.appendChild(w); }
+  d.appendChild(document.createTextNode(text));
+  if(o.meta){ const m=document.createElement('span'); m.className='meta'; m.textContent=o.meta; d.appendChild(m); }
+  if(o.tool&&TOOLS[o.tool]){ const a=document.createElement('div'); a.className='act'; const b=document.createElement('button'); b.className='btn sm';
+    b.textContent=`[${TOOLS[o.tool].key}] ${TOOLS[o.tool].i} ${TOOLS[o.tool].n}`; b.onclick=()=>runTool(o.tool); a.appendChild(b); d.appendChild(a); }
+  feed.appendChild(d); feed.scrollTop=feed.scrollHeight; return d;
+}
+function speak(t){ if(!S.tts||!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const u=new SpeechSynthesisUtterance(t); u.lang='ko-KR'; speechSynthesis.speak(u); }
+const FB={
+  deep:['괜찮다고 하셨는데, 표정이나 오늘 흐름을 보면 꽤 지쳤을 것 같기도 해요. 여기선 괜찮은 척 안 해도 돼요. 진짜 기분은 10점 만점에 몇 점이에요?','말은 괜찮다는데 얼굴엔 아쉬움이 살짝 보여요. 방금 판에서 제일 마음에 걸린 장면 하나만 말해 줄래요?'],
+  cooldown:['그 판은 열받을 만했어요. 지금은 다음 판보다 몸부터 식히는 게 먼저예요. 의자에서 일어나 물 한 잔, 그리고 48초 호흡 같이 해요.','화날 만한 상황이었어요. 이 상태로 큐 돌리면 손이 먼저 반응해요. 1분만 쿨다운하고 다시 판단해요.'],
+  support:['연패하면 내가 못하는 것 같은 기분이 들죠. 그런데 몇 판 결과가 실력 전체를 말해주진 않아요. 오늘 괜찮았던 장면 하나만 떠올려 볼래요?','많이 지친 것 같아요. 오늘은 여기까지 해도 충분해요. 좋아하는 노래 틀고 잠깐 쉬어요.'],
+  hype:['표정에서 캐리의 기운이 느껴져요! 이 기분 잊기 전에 오늘 하이라이트를 일기로 남겨둘까요?','텐션 좋네요! 기세 좋을 때 손목 한 번 풀고 가면 다음 판도 깔끔할 거예요.'],
+  calm:['차분하게 정리된 상태네요. 오늘 판에서 다음에 써먹을 배운 점 하나만 꼽아볼까요?','안정적이에요. 오늘 플레이를 한 줄로 요약하면 어떤 판이었어요?'],
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const toolFor={deep:'diary',cooldown:'breathing',support:'playlist',hype:'diary',calm:'tiltcheck'};
+function setPersona(pk){ S.persona=pk; $('personaTxt').textContent=PERSONA[pk].n; }
+
+async function send(text,via='text'){
+  text=(text||'').trim(); if(!text||S.busy) return; $('msg').value='';
+  addLine('me',text,{meta:`${via==='voice'?'🎙':'⌨'} 표정 ${EMO[S.emotion].e}${EMO[S.emotion].ko} · 통합 V${fmt(S.uV)} A${fmt(S.uA)} · HP ${100-S.tilt}`});
+  const t=analyzeText(text), r=triSync(t); S.lastText=t; S.lastTri=r;
+  const pk=choosePersona(r); setPersona(pk); renderTri(r); renderPrompt();
+  logEvent(r.inc?'불일치 대화':'대화');
+  S.history.push({role:'user',parts:[{text}]});
+  await respond(buildPrompt(t,r,pk), pk, toolFor[pk]);
+}
+async function respondCore(system, pk, defTool, pro=false){
+  S.busy=true; const typing=addLine('sys','RESPAWN 입력 중…');
+  let reply=null, tool=defTool, gem=null;
+  if(canGem()){
+    try{ gem=JSON.parse(await gemini({system,contents:S.history.slice(-12),json:true})); reply=gem.reply;
+      tool=gem.suggestedTool==='none'?null:(gem.suggestedTool||defTool); }
+    catch(e){ console.error(e); addLine('sys','Gemini 호출 실패 → 로컬 응답 사용: '+String(e.message).slice(0,120)); }
+  }
+  typing.remove();
+  if(!reply) reply=pro?null:pick(FB[pk]);
+  S.busy=false;
+  return { reply, tool, gem, finish:(fallback)=>{ const txt=reply||fallback; S.history.push({role:'model',parts:[{text:txt}]}); addLine('ai',txt,{pk,tool,pro}); speak(txt);
+    if(gem&&typeof gem.textValence==='number'&&!pro){ $('dvT').title='Gemini 재평가 '+fmt(gem.textValence); } } };
+}
+// 일반 대화는 즉시 출력, 능동 개입(pro)은 호출자가 fallback 문구와 함께 출력
+async function respond(system,pk,defTool,pro=false){ const o=await respondCore(system,pk,defTool,pro); if(!pro) o.finish(); return o; }
+
+/* ───────── 9. 능동적 개입 ───────── */
+async function proactive(kind, eventText, fallback, pk, tool){
+  if(S.busy) return; S.lastPro=Date.now(); setPersona(pk);
+  S.history.push({role:'user',parts:[{text:eventText}]});
+  const o=await respond(buildPrompt(S.lastText,S.lastTri,pk), pk, tool, true);
+  o.finish(fallback); logEvent('AI 능동 개입');
+}
+
+/* ───────── 10. 스킬(도구) ───────── */
+const eff=$('effect');
+const affectLine=()=>`현재 통합 정서 V ${fmt(S.uV)}, A ${fmt(S.uA)}, 틸트 ${S.tilt}, ${QUAD[quadKey()].n}${S.ctx?' / 전적: '+ctxSummary(S.ctx).replace(/\n/g,' | '):''}`;
+async function genText(prompt){ if(!canGem()) return null; try{ return await gemini({contents:[{role:'user',parts:[{text:prompt}]}]}); }catch(e){ toast('Gemini 오류 → 기본 템플릿'); return null; } }
+function followUp(key,before,delay){
+  setTimeout(()=>{ const dT=S.tilt-before.tilt, dV=S.uV-before.v;
+    addLine('sys',`📈 Affective Loop · ${TOOLS[key].n} 전후: 멘탈 HP ${100-before.tilt} → ${100-S.tilt} (${dT<=0?'+':''}${-dT}), 통합 V ${fmt(before.v)} → ${fmt(S.uV)} ${dT<=-5||dV>=0.1?'· 리셋 효과가 보여요 👏':'· 변화가 크지 않다면 오늘은 쉬는 것도 좋은 선택이에요.'}`);
+    logEvent(TOOLS[key].n+' 효과측정'); }, delay);
+}
+async function runTool(key){
+  const left=(S.cd[key]||0)-Date.now(); if(left>0){ toast(`${TOOLS[key].n} 쿨타임 ${Math.ceil(left/1000)}초`); return; }
+  startCD(key,8000);
+  const before={tilt:S.tilt,v:S.uV}; logEvent(TOOLS[key].n);
+  if(key==='breathing'){ breathe(()=>followUp(key,before,300)); return; }
+  if(key==='tiltcheck'){
+    const c=S.ctx, tr=trend30(); let v,col,why;
+    if(S.tilt>=60||(c&&c.lossStreak>=3)){ v='🛑 오늘은 GG — 휴식'; col='var(--coral)'; why=c&&c.lossStreak>=3?`${c.lossStreak}연패 중이에요. 연패 상황의 다음 판은 판단보다 감정이 먼저 움직이기 쉬워요.`:'틸트 지수가 경보 구간이에요.'; }
+    else if(S.tilt>=30||tr<-0.15||(c&&c.today>=6)){ v='⏸ 10분 쉬고 다시 체크'; col='var(--amber)'; why=c&&c.today>=6?`5시간 동안 ${c.today}판 했어요. 피로가 쌓였을 수 있어요.`:'감정이 아직 가라앉는 중이에요. 물 한 잔 + 스트레칭 후 다시.'; }
+    else { v='✅ GO — 한판 더 OK'; col='var(--lime)'; why='정서가 안정적이에요. 이번 판 끝나면 다시 체크!'; }
+    eff.innerHTML=`<div style="font-size:21px;font-weight:900;color:${col}">${v}</div>${why}\n<span class="muted" style="font-size:12px">근거 · 통합 틸트 ${S.tilt} · 표정 틸트 ${S.faceTilt} · 전적 위험 ${c?c.risk:'—'} · 30초 추세 ${fmt(tr)}${c?` · ${c.lossStreak?c.lossStreak+'연패':c.winStreak+'연승'}`:''}</span>`;
+    followUp(key,before,15000); return;
+  }
+  if(key==='playlist'){
+    eff.textContent='🎧 플레이리스트 구성 중…';
+    const g=await genText(`${affectLine()}\n음악치료의 ISO 원리(현재 감정과 맞는 음악에서 시작해 점차 목표 감정으로 이동)에 따라 게임을 마친 사용자를 위한 4단계 플레이리스트를 만들어줘. 각 단계: 단계명, 목표 정서, 장르/분위기, BPM, 곡 예시 1개(가수 - 곡명). 목표 정서는 '평온·회복'. 한국어로 간결하게.`);
+    const neg=S.uV<0;
+    eff.innerHTML=`<b>🎧 ISO 원리 리셋 플레이리스트</b>\n<span class="muted" style="font-size:12px">${esc(affectLine())}</span>\n\n`+esc(g||(neg?
+      '1단계 · 공명 — 지금 감정 그대로 받아주기\n   묵직한 로파이·얼터너티브 힙합 (BPM 80~90)\n2단계 · 전환 — 내려놓기\n   어쿠스틱 인디·R&B (BPM 75~85)\n3단계 · 회복 — 숨 고르기\n   피아노 앰비언트 (BPM 65~75)\n4단계 · 안정 — 리셋 완료\n   자연 소리·잔잔한 재즈 (BPM 60 이하)':
+      '1단계 · 공명 — 좋은 텐션 유지\n   신스팝·EDM (BPM 120~)\n2단계 · 완만한 하강\n   시티팝·펑크 (BPM 100~110)\n3단계 · 정리\n   인디 어쿠스틱 (BPM 80~90)\n4단계 · 휴식\n   Lo-fi chill (BPM 70)'));
+    followUp(key,before,15000); return;
+  }
+  if(key==='diary'){
+    eff.textContent='📓 리플레이 일기 작성 중…';
+    const sm=sessionSummary(), said=S.history.filter(h=>h.role==='user'&&!h.parts[0].text.startsWith('[SYSTEM')).map(h=>h.parts[0].text).slice(-6).join(' / ');
+    const g=await genText(`게임 후 감정 세션 데이터:\n${sm}\n사용자 발화: ${said||'(없음)'}\n사용자 1인칭의 짧은 감정 일기(5~6문장)를 써줘. 전적 흐름과 감정 변화, 도움이 된 행동, 내일의 다짐 1개 포함. 마크다운 금지. 한국어.`);
+    const txt=g||`${S.ctx?`오늘은 ${S.ctx.lossStreak?S.ctx.lossStreak+'연패':S.ctx.winStreak+'연승'}으로 마무리했다. `:''}세션 동안 가장 많이 나타난 감정은 ${sm.match(/최빈 감정: (.*)/)?.[1]||'평온'}이었다.\n${S.events.length?`'${S.events.map(e=>e.name).slice(-3).join("', '")}'를 하면서 감정을 정리했다.`:'잠깐 멈춰서 내 감정을 들여다봤다.'}\n결과보다 내 컨디션을 먼저 챙기는 게 진짜 실력이다.\n내일의 다짐: 2연패하면 무조건 10분 쉬기.`;
+    eff.innerHTML=`<b>📓 리플레이 감정 일기 · ${new Date().toLocaleDateString('ko-KR')}</b>\n<span class="muted" style="font-size:12px">${esc(sm)}</span>\n\n${esc(txt)}\n\n<button class="btn sm" id="dlD">일기 저장 (.txt)</button>`;
+    $('dlD').onclick=()=>download(`respawn_diary_${Date.now()}.txt`,sm+'\n\n'+txt,'text/plain');
+    followUp(key,before,15000); return;
+  }
+  if(key==='drawing'){ openDrawing(before); return; }
+  if(key==='stretch'){
+    const st=['👀 20-20-20: 화면에서 눈을 떼고 6m 먼 곳을 20초 바라보기','✋ 손목: 팔을 앞으로 뻗고 손끝을 몸쪽으로 당겨 10초씩','🙆 어깨: 귀까지 올렸다 툭 떨어뜨리기 5회','🚶 일어나서 물 한 잔 마시기']; let i=0;
+    const show=()=>{ eff.innerHTML=`<b>🙆 손목·눈 리셋 (${i+1}/${st.length})</b>\n\n<span style="font-size:16px">${st[i]}</span>\n\n<span class="num" id="stT" style="color:var(--sky);font-size:20px">20</span>초`;
+      let t=20; const iv=setInterval(()=>{ t--; const e=$('stT'); if(e) e.textContent=t; if(t<=0){ clearInterval(iv); i++; if(i<st.length) show(); else { eff.textContent='✅ 리셋 완료! 몸이 풀리면 멘탈도 풀려요.'; followUp(key,before,300);} } },1000); };
+    show();
+  }
+}
+function startCD(key,ms){ S.cd[key]=Date.now()+ms; }
+let breathing=false;
+function breathe(done){
+  const m=$('breathM'), c=$('circle'), info=$('bInfo'); m.classList.remove('hidden'); breathing=true;
+  const ph=[['들이쉬기',1.35],['멈추기',1.35],['내쉬기',1],['멈추기',1]]; let set=0,p=0,sec=4;
+  const stop=ok=>{ breathing=false; m.classList.add('hidden'); c.style.transform='scale(1)'; if(ok) addLine('sys','🫁 쿨다운 호흡 3세트 완료'); done(); };
+  const tick=()=>{ if(!breathing) return; if(sec===4) c.style.transform=`scale(${ph[p][1]})`; c.textContent=`${ph[p][0]} ${sec}`; info.textContent=`SET ${set+1}/3`;
+    sec--; if(sec===0){ sec=4; p++; if(p===4){ p=0; set++; if(set===3){ stop(true); return; } } } setTimeout(tick,1000); };
+  $('bStop').onclick=()=>stop(false); tick();
+}
+
+/* ───────── 10-b. 드로잉 리셋 미니게임 ───────── */
+// 기준 그림: 직접 설계한 오리지널 라인아트 (저작권 이슈 없음) + 사용자 업로드
+function star(x,cx,cy,ro,ri,n=5){ x.beginPath(); for(let i=0;i<n*2;i++){ const r=i%2?ri:ro, a=-Math.PI/2+i*Math.PI/n; x.lineTo(cx+r*Math.cos(a),cy+r*Math.sin(a)); } x.closePath(); x.stroke(); }
+function rr(x,X,Y,w,h,r){ x.beginPath(); x.moveTo(X+r,Y); x.arcTo(X+w,Y,X+w,Y+h,r); x.arcTo(X+w,Y+h,X,Y+h,r); x.arcTo(X,Y+h,X,Y,r); x.arcTo(X,Y,X+w,Y,r); x.closePath(); x.stroke(); }
+const REF_ART={
+  shield:{ n:'🛡 실드', draw:x=>{ x.beginPath(); x.moveTo(180,38); x.quadraticCurveTo(240,72,302,70); x.quadraticCurveTo(306,236,180,322); x.quadraticCurveTo(54,236,58,70); x.quadraticCurveTo(120,72,180,38); x.stroke();
+    x.beginPath(); x.moveTo(108,170); x.lineTo(180,222); x.lineTo(252,170); x.stroke(); star(x,180,122,34,14); } },
+  swords:{ n:'⚔ 크로스 소드', draw:x=>{ const sw=ang=>{ x.save(); x.translate(180,175); x.rotate(ang);
+    x.beginPath(); x.moveTo(0,-145); x.lineTo(13,-120); x.lineTo(13,55); x.lineTo(-13,55); x.lineTo(-13,-120); x.closePath(); x.stroke();
+    x.beginPath(); x.moveTo(-44,58); x.lineTo(44,58); x.stroke(); x.beginPath(); x.moveTo(0,62); x.lineTo(0,112); x.stroke();
+    x.beginPath(); x.arc(0,124,11,0,Math.PI*2); x.stroke(); x.restore(); }; sw(Math.PI/4); sw(-Math.PI/4); } },
+  potion:{ n:'🧪 포션', draw:x=>{ x.beginPath(); x.arc(180,228,92,-Math.PI*0.32,Math.PI*1.32); x.lineTo(154,125); x.lineTo(154,82); x.stroke();
+    x.beginPath(); x.moveTo(229,150); x.lineTo(206,125); x.lineTo(206,82); x.stroke(); rr(x,142,50,76,32,8);
+    x.beginPath(); x.moveTo(96,222); x.bezierCurveTo(135,198,160,246,180,222); x.bezierCurveTo(200,198,228,246,264,222); x.stroke();
+    [[160,268,11],[203,284,8],[220,250,6]].forEach(([a,b,r])=>{ x.beginPath(); x.arc(a,b,r,0,Math.PI*2); x.stroke(); }); } },
+  trophy:{ n:'🏆 트로피', draw:x=>{ x.beginPath(); x.moveTo(104,58); x.lineTo(256,58); x.lineTo(246,150); x.quadraticCurveTo(232,216,180,222); x.quadraticCurveTo(128,216,114,150); x.closePath(); x.stroke();
+    x.beginPath(); x.moveTo(108,78); x.bezierCurveTo(42,76,48,165,120,168); x.stroke(); x.beginPath(); x.moveTo(252,78); x.bezierCurveTo(318,76,312,165,240,168); x.stroke();
+    x.beginPath(); x.moveTo(170,222); x.lineTo(164,266); x.moveTo(190,222); x.lineTo(196,266); x.stroke(); rr(x,128,266,104,26,4); rr(x,112,292,136,24,4); star(x,180,128,28,12); } },
+  pad:{ n:'🎮 게임패드', draw:x=>{ rr(x,44,118,272,150,64); const cx=112,cy=193,a=12,L=34;
+    x.beginPath(); [[cx-a,cy-L],[cx+a,cy-L],[cx+a,cy-a],[cx+L,cy-a],[cx+L,cy+a],[cx+a,cy+a],[cx+a,cy+L],[cx-a,cy+L],[cx-a,cy+a],[cx-L,cy+a],[cx-L,cy-a],[cx-a,cy-a]].forEach(([p,q])=>x.lineTo(p,q)); x.closePath(); x.stroke();
+    [[248,166],[278,193],[248,220],[218,193]].forEach(([p,q])=>{ x.beginPath(); x.arc(p,q,13,0,Math.PI*2); x.stroke(); });
+    x.beginPath(); x.moveTo(158,160); x.lineTo(176,160); x.moveTo(186,160); x.lineTo(204,160); x.stroke(); } },
+};
+const D={ ref:'shield', kind:'line', refCanvas:document.createElement('canvas'), mode:'trace', strokes:[], cur:null, t0:0, before:null, timer:null };
+D.refCanvas.width=D.refCanvas.height=360;
+function buildRef(key){ const c=D.refCanvas, x=c.getContext('2d'); x.clearRect(0,0,360,360); x.strokeStyle='#111'; x.lineWidth=7; x.lineCap='round'; x.lineJoin='round'; REF_ART[key].draw(x); D.ref=key; D.kind='line'; }
+function renderRefs(){
+  const v=$('refView').getContext('2d'); v.fillStyle='#fff'; v.fillRect(0,0,360,360); v.drawImage(D.refCanvas,0,0);
+  const g=$('ghost').getContext('2d'); g.clearRect(0,0,360,360); if(D.mode==='trace'){ g.globalAlpha=D.kind==='line'?0.28:0.38; g.drawImage(D.refCanvas,0,0); g.globalAlpha=1; }
+  document.querySelectorAll('#refs button').forEach(b=>b.classList.toggle('on',D.kind==='line'&&b.dataset.r===D.ref));
+  $('mTrace').classList.toggle('l',D.mode==='trace'); $('mFree').classList.toggle('l',D.mode==='free');
+}
+$('refs').innerHTML=Object.entries(REF_ART).map(([k,r])=>`<button data-r="${k}">${r.n}</button>`).join('');
+$('refs').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; buildRef(b.dataset.r); clearPad(); renderRefs(); };
+$('refUp').onchange=e=>{ const f=e.target.files?.[0]; if(!f) return; const rd=new FileReader();
+  rd.onload=()=>{ const im=new Image(); im.onload=()=>{ const c=D.refCanvas, x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,360,360);
+    const s=Math.min(360/im.width,360/im.height), w=im.width*s, h2=im.height*s; x.drawImage(im,(360-w)/2,(360-h2)/2,w,h2); D.kind='photo'; D.ref='upload'; clearPad(); renderRefs(); toast('업로드 이미지의 윤곽을 기준으로 채점해요'); }; im.src=rd.result; };
+  rd.readAsDataURL(f); e.target.value=''; };
+$('mTrace').onclick=()=>{ D.mode='trace'; renderRefs(); }; $('mFree').onclick=()=>{ D.mode='free'; renderRefs(); };
+const pad=$('pad'), px=pad.getContext('2d');
+function redrawPad(){ px.clearRect(0,0,360,360); px.strokeStyle='#1a1a2e'; px.lineWidth=6; px.lineCap='round'; px.lineJoin='round';
+  for(const s of D.strokes){ px.beginPath(); s.forEach(([a,b],i)=>i?px.lineTo(a,b):px.moveTo(a,b)); if(s.length===1) px.lineTo(s[0][0]+0.1,s[0][1]); px.stroke(); } }
+function clearPad(){ D.strokes=[]; redrawPad(); $('dRes').style.display='none'; }
+const ptr=e=>{ const r=pad.getBoundingClientRect(); return [(e.clientX-r.left)*360/r.width,(e.clientY-r.top)*360/r.height]; };
+pad.addEventListener('pointerdown',e=>{ pad.setPointerCapture(e.pointerId); D.cur=[ptr(e)]; D.strokes.push(D.cur); redrawPad(); });
+pad.addEventListener('pointermove',e=>{ if(!D.cur) return; D.cur.push(ptr(e)); redrawPad(); });
+['pointerup','pointercancel'].forEach(t=>pad.addEventListener(t,()=>{ D.cur=null; }));
+$('dUndo').onclick=()=>{ D.strokes.pop(); redrawPad(); }; $('dClear').onclick=clearPad; $('dAgain').onclick=()=>{ clearPad(); D.t0=Date.now(); };
+
+// ── 채점: 128×128 윤곽 마스크 비교 (허용 오차를 둔 Precision/Recall → F1) ──
+const N=128;
+function toGray(cnv){ const c=document.createElement('canvas'); c.width=c.height=N; const x=c.getContext('2d',{willReadFrequently:true});
+  x.fillStyle='#fff'; x.fillRect(0,0,N,N); x.drawImage(cnv,0,0,N,N); const d=x.getImageData(0,0,N,N).data, g=new Float32Array(N*N);
+  for(let i=0;i<N*N;i++) g[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2]; return g; }
+const lineMask=(g,th)=>{ const m=new Uint8Array(N*N); for(let i=0;i<g.length;i++) m[i]=g[i]<th?1:0; return m; };
+function edgeMask(g){ // 업로드 이미지: 3×3 블러 → Sobel → 상위 15% 경계
+  const b=new Float32Array(N*N), mag=new Float32Array(N*N), m=new Uint8Array(N*N);
+  for(let y=1;y<N-1;y++) for(let x=1;x<N-1;x++){ let s=0; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) s+=g[(y+dy)*N+x+dx]; b[y*N+x]=s/9; }
+  for(let y=2;y<N-2;y++) for(let x=2;x<N-2;x++){ const i=y*N+x;
+    const gx=b[i-N+1]+2*b[i+1]+b[i+N+1]-b[i-N-1]-2*b[i-1]-b[i+N-1], gy=b[i+N-1]+2*b[i+N]+b[i+N+1]-b[i-N-1]-2*b[i-N]-b[i-N+1]; mag[i]=Math.hypot(gx,gy); }
+  const vals=Array.from(mag).filter(v=>v>8).sort((a,c)=>a-c); const thr=vals.length?vals[Math.floor(vals.length*0.85)]:1e9;
+  for(let i=0;i<N*N;i++) m[i]=mag[i]>=thr&&mag[i]>25?1:0; return m; }
+function dilate(m,r){ const t=new Uint8Array(N*N), o=new Uint8Array(N*N);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ for(let k=-r;k<=r;k++){ const xx=x+k; if(xx>=0&&xx<N&&m[y*N+xx]){ t[y*N+x]=1; break; } } }
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ for(let k=-r;k<=r;k++){ const yy=y+k; if(yy>=0&&yy<N&&t[yy*N+x]){ o[y*N+x]=1; break; } } } return o; }
+function bbox(m){ let x0=N,y0=N,x1=-1,y1=-1; for(let y=0;y<N;y++) for(let x=0;x<N;x++) if(m[y*N+x]){ if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } return x1<0?null:{x0,y0,x1,y1}; }
+function fitTo(m,f,t){ // 보고 그리기: 사용자 그림의 위치·크기를 기준 그림 영역에 맞춤
+  const o=new Uint8Array(N*N), fw=f.x1-f.x0+1, fh=f.y1-f.y0+1, tw=t.x1-t.x0+1, th=t.y1-t.y0+1;
+  for(let y=t.y0;y<=t.y1;y++) for(let x=t.x0;x<=t.x1;x++){ const sx=Math.min(N-1,Math.round(f.x0+(x-t.x0)*fw/tw)), sy=Math.min(N-1,Math.round(f.y0+(y-t.y0)*fh/th)); if(m[sy*N+sx]) o[y*N+x]=1; }
+  return dilate(o,1); }
+const sum=m=>m.reduce((s,v)=>s+v,0);
+function scoreDrawing(){
+  let U=lineMask(toGray(pad),200); const R=D.kind==='line'?lineMask(toGray(D.refCanvas),170):edgeMask(toGray(D.refCanvas));
+  const r=D.mode==='trace'?3:5;
+  if(D.mode==='free'){ const bu=bbox(U), br=bbox(R); if(bu&&br) U=fitTo(U,bu,br); }
+  const nU=sum(U), nR=sum(R); if(nU<15||nR<15) return null;
+  const dR=dilate(R,r), dU=dilate(U,r); let a=0,b=0; for(let i=0;i<N*N;i++){ if(U[i]&&dR[i]) a++; if(R[i]&&dU[i]) b++; }
+  const P=a/nU, Rc=b/nR, F1=P+Rc?2*P*Rc/(P+Rc):0;
+  const score=Math.round(100*(1-Math.pow(1-F1,1.6)));   // 관대한 보정: 원점수가 낮아도 성취감을 느끼도록
+  const grade=score>=85?'S':score>=70?'A':score>=50?'B':'C';
+  return { P, Rc, F1, score, grade, U, R, dR };
+}
+function drawOverlay(res){ const c=$('dOv'), x=c.getContext('2d'), im=x.createImageData(N,N);
+  for(let i=0;i<N*N;i++){ let col=[255,255,255]; if(res.R[i]) col=[190,190,200]; if(res.U[i]) col=res.dR[i]?[110,200,0]:[255,93,115]; im.data.set([...col,255],i*4); }
+  x.putImageData(im,0,0); }
+const GRADE_TXT={ S:'완벽한 손놀림! 집중력이 캐리했어요.', A:'안정적인 컨트롤! 선이 꽤 정확해요.', B:'좋은 시도예요. 손이 풀리면서 마음도 풀리는 중.', C:'도전 완료! 점수보다 끝까지 그린 게 중요해요.' };
+$('dSubmit').onclick=async()=>{
+  const res=scoreDrawing(); if(!res){ toast('조금 더 그려 주세요 ✏️'); return; }
+  const sec=Math.round((Date.now()-D.t0)/1000);
+  drawOverlay(res); $('dRes').style.display='grid';
+  $('dResTxt').innerHTML=`<div style="display:flex;align-items:baseline;gap:12px"><span class="grade" style="color:${{S:'var(--lime)',A:'var(--sky)',B:'var(--amber)',C:'var(--pinkish)'}[res.grade]}">${res.grade}</span><span class="num" style="font-size:22px;font-weight:800">${res.score}점</span></div>
+    <div style="margin:6px 0">${GRADE_TXT[res.grade]}</div>
+    <div class="muted num" style="font-size:11.5px;line-height:1.6">윤곽 F1 ${res.F1.toFixed(2)} · 정밀도 ${res.P.toFixed(2)} · 재현율 ${res.Rc.toFixed(2)} · ${D.mode==='trace'?'트레이싱':'보고 그리기'} · ${sec}초 · 획 ${D.strokes.length}개<br>초록=맞은 선 · 빨강=벗어난 선 · 회색=기준 윤곽</div>`;
+  logEvent(`드로잉 ${res.grade}(${res.score}점)`);
+  addLine('sys',`🎨 드로잉 리셋 결과: ${res.grade}등급 · ${res.score}점 (윤곽 F1 ${res.F1.toFixed(2)}) · ${sec}초 집중`);
+  const g=await genText(`사용자가 게임 후 감정 전환용 따라 그리기 미니게임을 마쳤다. 등급 ${res.grade}, 보정 점수 ${res.score}/100, ${sec}초 동안 그림. ${affectLine()}. 점수보다 집중한 과정을 인정하는 2문장 피드백을 써줘. 점수가 낮아도 실망시키지 말 것. 마크다운 금지. 한국어.`);
+  const msg=g||`${sec}초 동안 게임 생각 내려놓고 손에 집중한 것 자체가 좋은 리셋이에요. ${res.grade==='S'||res.grade==='A'?'컨트롤 감각도 살아 있네요!':'선 하나하나 끝까지 이어간 거, 멘탈 관리에서도 그대로 통해요.'}`;
+  addLine('ai',msg,{pk:S.persona}); speak(msg);
+  followUp('drawing',D.before,8000);
+};
+function openDrawing(before){
+  D.before=before; D.t0=Date.now(); if(D.kind==='line') buildRef(D.ref); clearPad(); renderRefs(); $('drawM').classList.remove('hidden');
+  clearInterval(D.timer); D.timer=setInterval(()=>{ const t=Math.round((Date.now()-D.t0)/1000); $('dTime').textContent=`${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`; },500);
+}
+$('dClose').onclick=()=>{ $('drawM').classList.add('hidden'); clearInterval(D.timer); };
+buildRef('shield');
+
+/* ───────── 11. 세션 그래프 ───────── */
+let chart;
+function initChart(){
+  chart=new Chart($('g'),{type:'line',data:{labels:[],datasets:[
+    {label:'통합 Valence',data:[],borderWidth:2.2,pointRadius:0,tension:.35,yAxisID:'y',fill:{target:'origin',above:'#c6ff3d22',below:'#ff5d7326'},
+      segment:{borderColor:c=>c.p1.parsed.y<0?'#ff5d73':'#c6ff3d'},borderColor:'#c6ff3d'},
+    {label:'Arousal',data:[],borderColor:'#7c5cff',borderDash:[5,4],borderWidth:1.6,pointRadius:0,tension:.35,yAxisID:'y'},
+    {label:'멘탈 HP',data:[],borderColor:'#4cc9f0',borderWidth:1.4,pointRadius:0,tension:.3,yAxisID:'y1'},
+    {label:'개입 이벤트',data:[],showLine:false,pointStyle:'rectRot',pointRadius:7,pointBackgroundColor:'#ff7ad9',borderColor:'#ff7ad9',yAxisID:'y'},
+  ]},options:{animation:false,responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+    scales:{y:{min:-1,max:1,grid:{color:'#1d1d26'},ticks:{color:'#8b8a9c'}},y1:{position:'right',min:0,max:100,grid:{display:false},ticks:{color:'#4cc9f0'}},x:{ticks:{color:'#8b8a9c',maxTicksLimit:9},grid:{color:'#15151c'}}},
+    plugins:{legend:{labels:{color:'#cfcedb',boxWidth:12}},tooltip:{callbacks:{afterBody:it=>{const e=S.samples[it[0].dataIndex]?.event;return e?'◆ '+e:''}}}}}});
+}
+function sampleTick(){
+  const t=Math.round((Date.now()-S.startT)/1000);
+  const s={t,v:+S.v.toFixed(3),a:+S.a.toFixed(3),uv:+S.uV.toFixed(3),ua:+S.uA.toFixed(3),faceTilt:S.faceTilt,ctxRisk:S.ctx?S.ctx.risk:'',tilt:S.tilt,emo:S.emotion,event:null};
+  S.samples.push(s); const D=chart.data.datasets;
+  chart.data.labels.push(clock()); D[0].data.push(s.uv); D[1].data.push(s.ua); D[2].data.push(100-s.tilt); D[3].data.push(null);
+  if(S.samples.length>900){ S.samples.shift(); chart.data.labels.shift(); D.forEach(d=>d.data.shift()); if(S.firstIdx!==null) S.firstIdx=Math.max(0,S.firstIdx-1); }
+  chart.update('none'); prepost(); $('pTime').textContent=clock();
+  // 능동 개입 트리거 (멘탈 HP 40 이하 = 틸트 60 이상)
+  S.hpStreak=S.tilt>=60?S.hpStreak+1:0; S.slumpStreak=(S.uV<-0.3&&S.uA<-0.05)?S.slumpStreak+1:0;
+  if(Date.now()-S.lastPro>60000&&!S.busy&&!breathing){
+    if(S.hpStreak>=6) proactive('tilt',`[SYSTEM EVENT] 멘탈 HP가 ${100-S.tilt}까지 떨어진 상태가 6초 이상 지속됐다. 표정 ${EMO[S.emotion].ko}. 사용자는 아무 말도 하지 않았다. 먼저 짧게 말을 걸어 쿨다운을 제안해라.`,
+      `표정에서 틸트 신호가 계속 보여요 (멘탈 HP ${100-S.tilt}). 방금 판 많이 억울했죠? 큐 돌리기 전에 48초만 같이 숨 고르고 갈까요?`,'cooldown','breathing');
+    else if(S.slumpStreak>=10) proactive('slump',`[SYSTEM EVENT] 부정·저각성(현타) 상태가 10초 이상 이어졌다. 사용자는 말이 없다. 부드럽게 먼저 말을 걸어라.`,
+      '조금 지쳐 보이는 표정이 이어지고 있어요. 잠깐 쉬면서 기분 풀어줄 플레이리스트 하나 골라 드릴까요?','support','playlist');
+  }
+}
+function logEvent(name){
+  if(!chart) return; if(!S.samples.length) sampleTick();
+  const i=S.samples.length-1; S.samples[i].event=S.samples[i].event?S.samples[i].event+' + '+name:name;
+  chart.data.datasets[3].data[i]=S.samples[i].uv; chart.update('none'); S.events.push({t:S.samples[i].t,name});
+  if(S.firstIdx===null&&name!=='전적 로드') S.firstIdx=i;
+}
+const avg=(a,k)=>a.length?a.reduce((s,x)=>s+x[k],0)/a.length:null;
+function prepost(){
+  const n=S.samples.length, f=S.firstIdx, pre=f===null?S.samples:S.samples.slice(0,Math.max(1,f)), rec=S.samples.slice(Math.max(0,n-30));
+  const v0=avg(pre,'uv'), t0=avg(pre,'tilt'), v1=f===null?null:avg(rec,'uv'), t1=f===null?null:avg(rec,'tilt');
+  $('v0').textContent=v0===null?'-':fmt(v0); $('t0').textContent=t0===null?'-':t0.toFixed(0);
+  $('v1').textContent=v1===null?'개입 전':fmt(v1); $('t1').textContent=t1===null?'개입 전':t1.toFixed(0);
+  $('v1').style.color=v1!==null?(v1>v0?'var(--lime)':'var(--coral)'):''; $('t1').style.color=t1!==null?(t1<t0?'var(--lime)':'var(--coral)'):'';
+}
+function sessionSummary(){
+  const n=S.samples.length; if(!n) return '데이터 없음';
+  const cnt={}; S.samples.forEach(s=>cnt[s.emo]=(cnt[s.emo]||0)+1); const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0][0];
+  return `세션 길이: ${S.samples[n-1].t}초\n최빈 감정: ${EMO[top].ko}\n평균 통합 V ${fmt(avg(S.samples,'uv'))}, 평균 A ${fmt(avg(S.samples,'ua'))}\n최저 멘탈 HP ${100-Math.max(...S.samples.map(s=>s.tilt))}, 현재 ${100-S.tilt}\n${S.ctx?'전적: '+ctxSummary(S.ctx).replace(/\n/g,' | ')+'\n':''}개입: ${S.events.map(e=>e.name).join(', ')||'없음'}`;
+}
+function download(name,content,type){ const b=new Blob(['﻿'+content],{type}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+$('csvBtn').onclick=()=>{ const rows=[['time_s','emotion','face_v','face_a','fused_v','fused_a','face_tilt','ctx_risk','fused_tilt','mental_hp','event']]
+  .concat(S.samples.map(s=>[s.t,EMO[s.emo].ko,s.v,s.a,s.uv,s.ua,s.faceTilt,s.ctxRisk,s.tilt,100-s.tilt,s.event||'']));
+  download(`respawn_log_${Date.now()}.csv`,rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv'); };
+$('resetG').onclick=()=>{ S.samples=[]; S.events=[]; S.firstIdx=null; S.startT=Date.now(); chart.data.labels=[]; chart.data.datasets.forEach(d=>d.data=[]); chart.update('none'); prepost(); toast('그래프 초기화'); };
+
+/* ───────── 12. 렌더 ───────── */
+$('presets').innerHTML=KEYS.map(k=>`<button data-k="${k}" title="${EMO[k].ko}">${EMO[k].e}</button>`).join('');
+$('presets').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; S.sim=b.dataset.k; markPreset(); toast('표정 시뮬레이션: '+EMO[S.sim].ko); };
+function markPreset(){ document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',b.dataset.k===S.sim)); }
+$('simOff').onclick=e=>{ e.preventDefault(); if(!S.camOn){ toast('카메라가 꺼져 있어요'); return; } S.sim=null; markPreset(); toast('실시간 인식으로 복귀'); };
+$('leg').innerHTML=KEYS.map(k=>`<div><span><i style="background:${EMO[k].c}"></i>${EMO[k].ko}</span><b class="num" id="lg_${k}">0%</b></div>`).join('');
+const BSK=[['smile',['mouthSmileLeft','mouthSmileRight']],['frown',['mouthFrownLeft','mouthFrownRight']],['browDown',['browDownLeft','browDownRight']],['browInUp',['browInnerUp']],['eyeWide',['eyeWideLeft','eyeWideRight']],['jawOpen',['jawOpen']]];
+$('bsg').innerHTML=BSK.map(([n])=>`<div>${n}<b id="bs_${n}">0.00</b></div>`).join('');
+$('skills').innerHTML=Object.entries(TOOLS).map(([k,t])=>`<button class="sk" data-k="${k}"><div class="slot"><span class="key">${t.key}</span>${t.i}<div class="cd" id="cd_${k}"></div></div><div class="nm">${t.n}</div></button>`).join('');
+$('skills').onclick=e=>{ const b=e.target.closest('.sk'); if(b) runTool(b.dataset.k); };
+document.addEventListener('keydown',e=>{ if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)||e.ctrlKey||e.metaKey||e.altKey) return;
+  if(document.querySelector('.modal:not(.hidden)')) return;
+  const k=Object.entries(TOOLS).find(([,t])=>t.key===e.key.toUpperCase()); if(k){ e.preventDefault(); runTool(k[0]); } });
+const QUICK=['아 또 졌네 ㅋㅋ 근데 나 완전 괜찮아','팀원이 트롤해서 진짜 빡쳐','오늘 연패야… 그냥 접을까','방금 역전승 캐리했어!'];
+$('quick').innerHTML=QUICK.map(q=>`<button>${q}</button>`).join('')+'<button class="w" id="incTest">🧪 불일치 테스트</button>';
+$('quick').onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
+  if(b.id==='incTest'){ S.sim='sad'; markPreset(); toast('표정=슬픔 설정, 3초 뒤 "괜찮아" 전송'); setTimeout(()=>send('아 또 졌네 ㅋㅋ 근데 나 완전 괜찮아, 아무렇지도 않아'),3000); return; }
+  send(b.textContent); };
+
+const mm=$('mm'), mx=mm.getContext('2d');
+function drawMinimap(){
+  const W=mm.width,H=mm.height,cx=W/2,cy=H/2,R=W/2-30;
+  mx.clearRect(0,0,W,H);
+  [['#ff5d7314',0,0],['#c6ff3d10',cx,0],['#5b7cff14',0,cy],['#4cc9f010',cx,cy]].forEach(([c,x,y])=>{mx.fillStyle=c;mx.fillRect(x,y,cx,cy)});
+  mx.strokeStyle='#ffffff10'; mx.lineWidth=1; for(let i=1;i<8;i++){ const p=i*W/8; mx.beginPath(); mx.moveTo(p,0); mx.lineTo(p,H); mx.moveTo(0,p); mx.lineTo(W,p); mx.stroke(); }
+  mx.strokeStyle='#ffffff45'; mx.beginPath(); mx.moveTo(cx,10); mx.lineTo(cx,H-10); mx.moveTo(10,cy); mx.lineTo(W-10,cy); mx.stroke();
+  mx.font='bold 15px Pretendard,sans-serif'; mx.fillStyle='#cfcedb'; mx.textAlign='center'; mx.fillText('각성 +A',cx,22); mx.fillText('이완 −A',cx,H-8);
+  mx.textAlign='left'; mx.fillText('−V',8,cy-8); mx.textAlign='right'; mx.fillText('+V',W-8,cy-8);
+  mx.font='bold 14px Pretendard,sans-serif';
+  mx.textAlign='left'; mx.fillStyle='#ff8b9a'; mx.fillText('💢 틸트',14,46); mx.fillStyle='#8fa2ff'; mx.fillText('🫠 현타',14,H-26);
+  mx.textAlign='right'; mx.fillStyle='#d9ff8a'; mx.fillText('캐리 🔥',W-14,46); mx.fillStyle='#8ae2f7'; mx.fillText('리셋 🌿',W-14,H-26);
+  const P=(v,a)=>[cx+v*R,cy-a*R];
+  // trail (통합)
+  for(let i=1;i<S.trail.length;i++){ const [x0,y0]=P(...S.trail[i-1]),[x1,y1]=P(...S.trail[i]); mx.strokeStyle=`rgba(255,255,255,${i/S.trail.length*0.6})`; mx.lineWidth=2; mx.beginPath(); mx.moveTo(x0,y0); mx.lineTo(x1,y1); mx.stroke(); }
+  const dot=(v,a,col,r,ring)=>{ const [x,y]=P(v,a); mx.beginPath(); mx.arc(x,y,r,0,Math.PI*2); mx.fillStyle=col; mx.fill(); if(ring){ mx.lineWidth=2.5; mx.strokeStyle='#0a0a0d'; mx.stroke(); } };
+  if(S.ctx){ const [x,y]=P(S.ctx.cV,S.ctx.cA); mx.save(); mx.translate(x,y); mx.rotate(Math.PI/4); mx.fillStyle='#ffbe3d'; mx.fillRect(-8,-8,16,16); mx.restore(); }
+  if(S.lastText&&S.lastText.matched) dot(S.lastText.v,S.lastText.a,'#ff7ad9',8,true);
+  dot(S.v,S.a,'#4cc9f0',9,true);
+  const [ux,uy]=P(S.uV,S.uA); mx.beginPath(); mx.arc(ux,uy,17,0,Math.PI*2); mx.strokeStyle='#ffffff88'; mx.lineWidth=2; mx.stroke(); dot(S.uV,S.uA,'#fff',6);
+}
+function dv(id,v,col){ const el=$(id); if(v===null||v===undefined){ el.style.width='0'; return; } el.style.left=v>=0?'50%':(50+v*50)+'%'; el.style.width=Math.abs(v)*50+'%'; el.style.background=col||(v>=0?'var(--lime)':'var(--coral)'); }
+let lastQ=null;
+function render(){
+  const e=EMO[S.emotion];
+  let acc=0; const stops=KEYS.map(k=>{ const s=acc; acc+=S.probs[k]*100; return `${EMO[k].c} ${s}% ${acc}%`; }).join(',');
+  $('orb').style.background=`conic-gradient(${stops})`;
+  $('orbE').firstChild.nodeValue=e.e; $('orbL').textContent=e.ko; $('orbL').style.color=e.c;
+  $('confTxt').textContent='CONF '+(S.conf*100).toFixed(1)+'%';
+  KEYS.forEach(k=>$('lg_'+k).textContent=(S.probs[k]*100).toFixed(0)+'%');
+  BSK.forEach(([n,ks])=>$('bs_'+n).textContent=(ks.reduce((s,k)=>s+(S.blend[k]||0),0)/ks.length).toFixed(2));
+  dv('dvF',S.v,'var(--sky)'); dv('dvT',S.lastText&&S.lastText.matched?S.lastText.v:null,'var(--pinkish)'); dv('dvC',S.ctx?S.ctx.cV:null,'var(--amber)'); dv('dvU',S.uV);
+  const hp=100-S.tilt; $('hpNum').textContent=hp; $('hpNum').style.color=hp<=40?'var(--coral)':hp<=70?'var(--amber)':'var(--lime)';
+  $('hpFill').style.width=hp+'%'; $('hpFill').style.background=hp<=40?'var(--coral)':hp<=70?'var(--amber)':'var(--lime)';
+  $('tF').textContent=S.faceTilt; $('tC').textContent=S.ctx?S.ctx.risk:'—'; $('wTxt').textContent=S.ctx?S.w.toFixed(2):'0 (전적 없음)';
+  $('vaTxt').textContent=`V${fmt(S.uV)} A${fmt(S.uA)}`;
+  const q=quadKey(); if(q!==lastQ){ lastQ=q; $('quad').textContent=QUAD[q].n; $('quadD').textContent=QUAD[q].d; $('recTxt').textContent='추천 ★ '+TOOLS[QUAD[q].tool].n;
+    document.querySelectorAll('.sk').forEach(b=>b.classList.toggle('rec',b.dataset.k===QUAD[q].tool)); }
+  S.trail.push([S.uV,S.uA]); if(S.trail.length>60) S.trail.shift();
+  drawMinimap();
+  const now=Date.now(); Object.keys(TOOLS).forEach(k=>{ const el=$('cd_'+k), left=(S.cd[k]||0)-now;
+    if(left>0){ el.style.setProperty('--cd',(left/8000*100)+'%'); el.textContent=Math.ceil(left/1000); } else { el.style.setProperty('--cd','0%'); el.textContent=''; } });
+  if($('console').open) renderPrompt();
+  // 표정↔전적은 말이 없어도 실시간 표시
+  if(!S.lastTri && S.ctx){ renderTri(triSync(null)); }
+}
+
+/* ───────── 13. 비전 파이프라인 ───────── */
+const video=$('video'), ov=$('ov'), ox=ov.getContext('2d');
+let lmk=null, drawer=null, lastVT=-1, frames=0, fpsT=performance.now();
+async function initVision(){
+  $('tagL').textContent='MODEL LOADING…';
+  const fs=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+  const opt=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',delegate:d},outputFaceBlendshapes:true,runningMode:'VIDEO',numFaces:1});
+  try{ lmk=await FaceLandmarker.createFromOptions(fs,opt('GPU')); }catch(e){ lmk=await FaceLandmarker.createFromOptions(fs,opt('CPU')); }
+  drawer=new DrawingUtils(ox);
+}
+async function startCam(){
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'},audio:false});
+    video.srcObject=st; await video.play(); $('ph').style.display='none'; S.camOn=true; S.sim=null; markPreset(); $('pVision').classList.add('on');
+    if(!lmk) await initVision(); requestAnimationFrame(loop);
+    setTimeout(()=>toast('😐 정면 무표정으로 "무표정 보정"을 눌러주세요'),900);
+  }catch(e){ console.error(e); $('ph').innerHTML='카메라를 열 수 없어요<br><small>'+esc(e.message)+'<br>https(배포 주소) 또는 localhost에서 실행하세요.</small>'; S.sim='neutral'; markPreset(); }
+}
+function loop(){
+  if(!S.camOn) return;
+  if(video.readyState>=2&&video.currentTime!==lastVT){
+    lastVT=video.currentTime; if(ov.width!==video.videoWidth){ ov.width=video.videoWidth; ov.height=video.videoHeight; }
+    const res=lmk.detectForVideo(video,performance.now()); ox.clearRect(0,0,ov.width,ov.height);
+    const lm=res.faceLandmarks?.[0];
+    if(lm){
+      drawer.drawConnectors(lm,FaceLandmarker.FACE_LANDMARKS_TESSELATION,{color:'#c6ff3d22',lineWidth:.6});
+      drawer.drawConnectors(lm,FaceLandmarker.FACE_LANDMARKS_FACE_OVAL,{color:'#c6ff3dcc',lineWidth:1.6});
+      drawer.drawConnectors(lm,FaceLandmarker.FACE_LANDMARKS_LIPS,{color:'#ff7ad9',lineWidth:1.6});
+      [FaceLandmarker.FACE_LANDMARKS_LEFT_EYE,FaceLandmarker.FACE_LANDMARKS_RIGHT_EYE,FaceLandmarker.FACE_LANDMARKS_LEFT_EYEBROW,FaceLandmarker.FACE_LANDMARKS_RIGHT_EYEBROW]
+        .forEach(c=>drawer.drawConnectors(lm,c,{color:'#4cc9f0',lineWidth:1.4}));
+      drawer.drawConnectors(lm,FaceLandmarker.FACE_LANDMARKS_LEFT_IRIS,{color:'#ffbe3d',lineWidth:1.4});
+      drawer.drawConnectors(lm,FaceLandmarker.FACE_LANDMARKS_RIGHT_IRIS,{color:'#ffbe3d',lineWidth:1.4});
+      const b={}; (res.faceBlendshapes?.[0]?.categories||[]).forEach(c=>b[c.categoryName]=c.score); S.blend=b;
+      if(S.calibrating) S.calibBuf.push(b);
+      if(!S.sim) updateAffect(softmax(scoresFromBlend(b,S.baseline)));
+    }
+    frames++; const now=performance.now(); if(now-fpsT>=1000){ S.fps=frames; frames=0; fpsT=now; }
+    $('tagL').textContent=S.sim?`SIM · ${EMO[S.sim].ko}`:(lm?`FACE ✓ 478pt · ${S.fps}FPS`:`NO FACE · ${S.fps}FPS`);
+  }
+  requestAnimationFrame(loop);
+}
+$('calibBtn').onclick=()=>{ if(!S.camOn){ toast('카메라를 먼저 켜주세요'); return; }
+  S.calibrating=true; S.calibBuf=[]; $('tagR').textContent='BASELINE 측정 3s…';
+  setTimeout(()=>{ S.calibrating=false; const B=S.calibBuf; if(B.length<5){ $('tagR').textContent='BASELINE 실패'; return; }
+    const base={}; Object.keys(B[0]).forEach(k=>base[k]=B.reduce((s,b)=>s+(b[k]||0),0)/B.length); S.baseline=base; $('tagR').textContent=`BASELINE ✓ ${B.length}f`; toast('무표정 기준선 저장 완료'); },3000); };
+$('camBtn').onclick=()=>{ if(S.camOn){ video.srcObject?.getTracks().forEach(t=>t.stop()); S.camOn=false; ox.clearRect(0,0,ov.width,ov.height); $('ph').style.display='grid'; $('ph').textContent='카메라 꺼짐 (스트림 해제됨)'; $('tagL').textContent='VISION OFF'; $('pVision').classList.remove('on'); S.sim=S.sim||'neutral'; markPreset(); } else startCam(); };
+setInterval(()=>{ if(S.sim){ updateAffect(simTarget(S.sim),0.18); if(!S.camOn) $('tagL').textContent='SIM · '+EMO[S.sim].ko; } },100);
+
+/* ───────── 14. 음성 입력 ───────── */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition; let rec=null, recOn=false;
+$('micBtn').onclick=()=>{
+  if(!SR){ toast('이 브라우저는 음성 인식을 지원하지 않아요 (Chrome 권장)'); return; }
+  if(recOn){ rec.stop(); return; }
+  rec=new SR(); rec.lang='ko-KR'; rec.interimResults=true; rec.continuous=false; let fin='';
+  rec.onstart=()=>{ recOn=true; $('micBtn').classList.add('rec'); $('msg').placeholder='듣는 중…'; };
+  rec.onresult=e=>{ let t=''; for(let i=e.resultIndex;i<e.results.length;i++){ t+=e.results[i][0].transcript; if(e.results[i].isFinal) fin=t; } $('msg').value=fin||t; };
+  rec.onerror=e=>toast('음성 인식 오류: '+e.error);
+  rec.onend=()=>{ recOn=false; $('micBtn').classList.remove('rec'); $('msg').placeholder='방금 판 어땠어요? (Enter로 전송)'; const t=$('msg').value.trim(); if(t) send(t,'voice'); };
+  rec.start();
+};
+
+/* ───────── 15. 설정·시작 ───────── */
+$('sendBtn').onclick=()=>send($('msg').value);
+$('msg').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing) send($('msg').value); });
+$('openSet').onclick=()=>$('drawer').classList.add('open'); $('closeSet').onclick=()=>$('drawer').classList.remove('open');
+const k0=store.get('respawn_key'); if(k0){ $('apiKey').value=k0; S.apiKey=k0; }
+const m0=store.get('respawn_model'); if(m0){ $('model').value=m0; S.model=m0; }
+const p0=store.get('respawn_proxy'); if(p0){ $('proxy').value=p0; S.proxy=p0; }
+try{ $('remember').checked=!!localStorage.getItem('respawn_key'); }catch(e){}
+$('apiKey').onchange=()=>{ S.apiKey=$('apiKey').value.trim(); store.set('respawn_key',S.apiKey,$('remember').checked); };
+$('remember').onchange=()=>store.set('respawn_key',S.apiKey,$('remember').checked);
+$('model').onchange=()=>{ S.model=$('model').value; store.set('respawn_model',S.model,true); };
+$('proxy').onchange=()=>{ S.proxy=$('proxy').value.trim().replace(/\/$/,''); store.set('respawn_proxy',S.proxy,true); };
+$('wSlider').oninput=()=>{ S.w=+$('wSlider').value; $('wLbl').textContent=S.w.toFixed(2); fuse(); };
+function setGem(on){ S.useGem=on; $('gemToggle').textContent='Gemini: '+(on?'ON':'OFF'); $('gemToggle').classList.toggle('l',on); $('pGem').classList.toggle('on',on); }
+$('gemToggle').onclick=()=>{ if(!S.apiKey){ toast('API 키를 먼저 입력하세요'); return; } setGem(!S.useGem); };
+$('testKey').onclick=async()=>{ S.apiKey=$('apiKey').value.trim(); if(!S.apiKey){ toast('API 키를 입력하세요'); return; } toast('연결 테스트 중…');
+  try{ await gemini({contents:[{role:'user',parts:[{text:'"OK"라고만 답해.'}]}]}); setGem(true); store.set('respawn_key',S.apiKey,$('remember').checked); toast('✅ '+S.model+' 연결 성공'); }
+  catch(e){ setGem(false); addLine('sys','Gemini 연결 실패: '+e.message+'\n→ 키를 확인하거나 다른 모델을 선택해 보세요.'); } };
+$('ttsToggle').onclick=()=>{ S.tts=!S.tts; $('ttsToggle').textContent='🔊 '+(S.tts?'ON':'OFF'); };
+$('searchBtn').onclick=searchRiot;
+$('exampleBtn').onclick=()=>{ $('riotId').value='서 백#KR1'; $('plat').value='kr'; searchRiot(); }; $('riotId').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.isComposing) searchRiot(); });
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>{ setCtx(computeCtx(demo(b.dataset.demo),'demo')); toast('데모 전적 로드'); });
+$('manualBtn').onclick=()=>$('manual').classList.remove('hidden'); $('mCancel').onclick=()=>$('manual').classList.add('hidden');
+$('mGo').onclick=()=>{
+  const win=$('mWin').value==='1', champ=$('mChamp').value.trim()||'Unknown', K=+$('mK').value||0, Dd=+$('mD').value||0, A=+$('mA').value||0,
+    dur=(+$('mDur').value||25)*60, streak=Math.max(1,+$('mStreak').value||1), today=Math.max(streak,+$('mToday').value||streak), now=Date.now();
+  const ms=[]; for(let i=0;i<Math.max(today,5);i++){ const inStreak=i<streak; const w=inStreak?win:(i===streak?!win:i%2===0);
+    ms.push({id:'M'+i,win:w,champ:i===0?champ:champ,k:i===0?K:5,d:i===0?Dd:5,a:i===0?A:6,cs:150,dur:i===0?dur:1680,end:now-(i<today?(3+i*35):(400+i*40))*60000,queue:420,kp:.45,dmg:15000,remake:false,surrender:false}); }
+  $('manual').classList.add('hidden'); setCtx(computeCtx(ms,'manual'));
+};
+$('agree').onchange=e=>$('startCam').disabled=!e.target.checked;
+$('startCam').onclick=()=>{ $('consent').classList.add('hidden'); startCam(); };
+$('startSim').onclick=()=>{ $('consent').classList.add('hidden'); S.sim='neutral'; markPreset(); toast('카메라 없이 시작: 왼쪽 이모지로 표정을 바꿔보세요'); };
+
+initChart(); setInterval(sampleTick,1000); setInterval(render,120); renderPrompt();
+addLine('ai','GG! 수고했어요, 소환사님 🎮\n위에서 리그 오브 레전드(League of Legends) 전적을 불러오거나(롤을 안 하면 예시 ID·데모 버튼), 방금 판 기분을 바로 말해 주세요. 표정 · 말 · 전적을 함께 보고 멘탈 리셋을 도와드릴게요.',{pk:'calm'});
+</script>
+</body>
+</html>
