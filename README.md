@@ -8,6 +8,7 @@
 | 🌐 배포 URL | https://respawn-affective-ai.vercel.app |
 | 💻 GitHub | https://github.com/Seoback-1117/respawn-affective-ai |
 | 🎬 시연 영상 | (추가 예정) |
+| 🔑 Riot API | ✅ **Riot 개발자 포털 승인 Personal API Key** (Status: Approved) – 만료 없이 실시간 전적 조회 |
 
 ---
 
@@ -25,7 +26,7 @@
 
 > LoL을 하지 않는 분은 화면 상단의 **예시 ID** 또는 **데모: 연패 세션** 버튼으로 바로 체험할 수 있습니다.
 
-**타겟 페르소나:** "김랭크"(22세, 대학생, 솔로랭크 골드). 시험 기간에도 밤마다 랭크 게임을 하고, 지면 "이번 판만"을 반복하며, 친구들에게는 "ㅋㅋ 괜찮아"라고 말한다.
+**타겟 페르소나:** "서OO"(2004년생, 대학생, 솔로랭크 에메랄드). 시험 기간에도 밤마다 몰래 랭크 게임을 하고, 지면 "그래도 본전은 찾자"는 마음에 계속 큐를 돌리다 연패한다. 친구들이 전적을 보고 놀리거나 물어보면 "ㅋㅋ 괜찮아"라며 웃어넘긴다.
 
 ## 2. 주요 기능
 
@@ -70,7 +71,7 @@
 | Frontend | HTML5, Vanilla JavaScript (ES Modules), CSS |
 | Vision | MediaPipe Tasks Vision 0.10.14 – Face Landmarker |
 | Audio | Web Speech API (SpeechRecognition, SpeechSynthesis) |
-| LLM | Google Gemini API (기본 gemini-2.5-flash, JSON 구조화 출력) |
+| LLM | Google Gemini API (기본 gemini-3.8-flash, 모델 지원 종료·한도 초과 시 자동 전환, JSON 구조화 출력) |
 | Game Data | Riot Games API (account-v1, match-v5) via Vercel Serverless |
 | Visualization | Chart.js 4, HTML5 Canvas |
 | Deploy | GitHub + Vercel |
@@ -98,13 +99,16 @@ respawn-affective-ai/
 2. Environment Variables에 `RIOT_API_KEY` = https://developer.riotgames.com 에서 발급받은 키
 3. Deploy
 
-> ⚠ Riot 개발용 키는 **24시간마다 만료**됩니다. 만료되면 키를 재발급하고 Vercel 환경변수를 수정한 뒤 Redeploy 하세요. 키가 없어도 데모 / 직접 입력으로 전적 분석을 체험할 수 있습니다.
+> ✅ **본 배포 사이트는 Riot 개발자 포털에 제품을 등록해 승인받은 Personal API Key를 사용합니다.** 24시간마다 만료되는 개발용(Development) 키와 달리 만료가 없어, 언제 접속해도 실시간 전적 조회가 가능합니다. (요청 한도: 1초 20회 · 2분 100회)
+>
+> ⚠ 직접 Fork해 배포하는 경우 본인의 Riot 키가 필요합니다. 개발용 키는 **24시간마다 만료**되므로, 개발자 포털 첫 화면의 **Register Product → Personal API Key**로 등록하는 것을 권장합니다. 키가 없어도 데모 / 직접 입력으로 전적 분석을 체험할 수 있습니다.
 
 ## 5. 개인정보 · 윤리 설계
 
 - **On-Device 처리:** 웹캠 영상은 브라우저 메모리에서만 분석되며 저장·전송되지 않습니다.
 - **최소 전송:** Gemini에는 감정 수치, 전적 요약 수치, 입력 텍스트만 전달하며 Riot ID와 얼굴 이미지는 보내지 않습니다.
 - **키 보호:** Riot API 키는 서버 환경변수에만 있고, Gemini 키는 사용자 브라우저에만 저장됩니다.
+- **정식 등록:** Riot 개발자 포털에 비상업 학교 과제로 제품을 등록하고 승인(Approved)받은 키만 사용합니다.
 - **명시적 동의:** 시작 전 동의 창에서 데이터 처리 방식을 안내합니다.
 - **한계 고지:** 본 서비스는 정서 보조 도구이며 의학적 진단이나 전문 심리상담을 대체하지 않습니다. 힘든 마음이 계속되면 자살예방상담전화 **109**, 정신건강위기상담 **1577-0199**에 연락하세요.
 - **IP 준수:** Riot Games 팬 프로젝트 정책에 따라 드로잉 미니게임의 기준 그림은 오리지널 라인아트로 제작했습니다.
