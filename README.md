@@ -54,15 +54,19 @@
 | 키 | 스킬 | 목적 |
 |---|---|---|
 | Q | 🫁 쿨다운 호흡 | 4-4-4-4 박스 호흡으로 각성 낮추기 |
-| W | 🎲 한판 더 체크 | 틸트·연패·피로로 GO / 휴식 / 오늘은 GG 판정 |
+| W | 🎲 한판 더 체크 | 틸트·연패·피로·시간대로 판정, **중단·휴식 우선** 설계 (새벽엔 마무리 권장) |
 | E | 🎧 ISO 플레이리스트 | 현재 감정에서 평온으로 이동하는 4단계 음악 추천 |
 | R | 📓 리플레이 감정 일기 | 세션 감정·전적 기반 일기 자동 작성 |
 | D | 🙆 손목·눈 리셋 | 20-20-20 눈 휴식 + 스트레칭 |
 | F | 🎨 드로잉 리셋 | 오리지널 그림 따라 그리기, 윤곽 유사도(F1) 채점 |
 
 ### Affective Loop 추적
-- 1초 간격 통합 V·A, 멘탈 HP 세션 그래프 + 개입 이벤트(◆) 마커
-- 첫 개입 전 vs 최근 30초 비교, 스킬 실행 후 효과 자동 측정, CSV 내보내기
+- 1초 간격 통합 V·A, 멘탈 HP 세션 그래프 + 개입 이벤트(◆) 마커, CSV 내보내기
+- **같은 기준의 기준선:** 전적 로드 시점부터 기준선을 새로 시작하고, AI의 먼저 말 걸기를 10초 늦춰 표정+전적 기준선을 확보 (그래프 파란 띠)
+- **무개입 대조 60초:** 아무 개입 없이 자연 변화를 측정해 도구 효과와 자동 비교 (그래프 노란 띠)
+- 스킬 실행 후 효과 자동 측정 → "도구 후 변화 vs 무개입 변화" 비교 메시지
+
+> ※ 감정 규칙과 전적 평가식의 계수는 정서 이론에 근거한 **휴리스틱 초기값**이며, 데이터로 검증된 값이 아닙니다.
 
 ## 3. 기술 스택
 
@@ -110,10 +114,24 @@ respawn-affective-ai/
 - **키 보호:** Riot API 키는 서버 환경변수에만 있고, Gemini 키는 사용자 브라우저에만 저장됩니다.
 - **정식 등록:** Riot 개발자 포털에 비상업 학교 과제로 제품을 등록하고 승인(Approved)받은 키만 사용합니다.
 - **명시적 동의:** 시작 전 동의 창에서 데이터 처리 방식을 안내합니다.
+- **제3자 조회 주의:** 본인 계정 또는 동의받은 계정만 조회하도록 안내합니다. 다른 사람의 전적으로 감정을 추정하는 것은 동의 없는 프로파일링이 될 수 있습니다.
+- **LLM 데이터 고지:** Gemini API 무료 등급에서는 입력 내용이 Google 서비스 개선에 쓰이고 검토자가 볼 수 있어, 민감한 개인정보를 입력하지 않도록 안내합니다. Gemini API 약관에 따라 만 18세 이상만 이용할 수 있습니다.
+- **과몰입 조장 방지:** 한판 더 체크와 AI 규칙 모두 플레이 계속보다 휴식·중단을 우선 권장합니다.
 - **한계 고지:** 본 서비스는 정서 보조 도구이며 의학적 진단이나 전문 심리상담을 대체하지 않습니다. 힘든 마음이 계속되면 자살예방상담전화 **109**, 정신건강위기상담 **1577-0199**에 연락하세요.
 - **IP 준수:** Riot Games 팬 프로젝트 정책에 따라 드로잉 미니게임의 기준 그림은 오리지널 라인아트로 제작했습니다.
 
-## 6. 생성형 AI 활용
+## 6. 참고문헌
+
+- Russell, J. A. (1980). A circumplex model of affect. *Journal of Personality and Social Psychology, 39*(6), 1161–1178.
+- Lazarus, R. S. (1991). *Emotion and adaptation*. Oxford University Press.
+- Picard, R. W. (1997). *Affective computing*. MIT Press.
+- Lesieur, H. R. (1979). The compulsive gambler's spiral of options and involvement. *Psychiatry, 42*(1), 79–87.
+- Altshuler, I. M. (1944). Four years' experience with music as a therapeutic agent at Eloise Hospital. *American Journal of Psychiatry, 100*, 792–794.
+- Drake, J. E., & Winner, E. (2012). Confronting sadness through art-making: Distraction is more beneficial than venting. *Psychology of Aesthetics, Creativity, and the Arts, 6*(3), 255–261.
+- Balban, M. Y., et al. (2023). Brief structured respiration practices enhance mood and reduce physiological arousal. *Cell Reports Medicine, 4*(1), 100895.
+- Kartynnik, Y., et al. (2019). Real-time facial surface geometry from monocular video on mobile GPUs. arXiv:1907.06724.
+
+## 7. 생성형 AI 활용
 
 본 프로젝트는 생성형 AI(Claude)를 코딩 어시스턴트로 활용한 **바이브코딩** 방식으로 개발했습니다. 컨셉·페르소나 설정, LoL 전적 연동 아이디어, UI 방향, 미니게임 기획 및 기능 선택, 배포와 테스트는 작성자가 직접 결정·수행했습니다.
 
